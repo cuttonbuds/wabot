@@ -166,10 +166,19 @@ describe("POST /api/admin/ai/test", () => {
         text: async () => "Incorrect API key provided: cand-sk-123456",
         json: async () => ({ error: { message: "Incorrect API key provided: cand-sk-123456" } }),
       });
-    const res = await aiTest(req({ aiApiKey: "cand-sk-123456" }));
-    const text = JSON.stringify(await res.json());
-    expect(text).not.toContain("cand-sk-123456");
-    expect(text).toContain("HTTP 401");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const res = await aiTest(req({ aiApiKey: "cand-sk-123456" }));
+      const text = JSON.stringify(await res.json());
+      expect(text).not.toContain("cand-sk-123456");
+      expect(text).toContain("HTTP 401");
+      // Server logs carry only the status, never the upstream body.
+      const logged = JSON.stringify(warn.mock.calls);
+      expect(logged).not.toContain("cand-sk-123456");
+      expect(logged).toContain("401");
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("kandidat ter-mask dianggap kosong (pakai key tersimpan)", async () => {

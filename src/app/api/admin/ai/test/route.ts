@@ -90,9 +90,9 @@ export async function POST(req: NextRequest) {
           message: "Koneksi berhasil terhubung ke LLM Provider!",
         });
       }
-      // Never forward upstream text: providers may echo the submitted key.
-      const upstream = await chatRes.text().catch(() => "");
-      console.warn(`[admin-ai-test] chat probe HTTP ${chatRes.status}:`, upstream.slice(0, 500));
+      // Never forward or log upstream text: providers may echo the submitted key.
+      await chatRes.body?.cancel().catch(() => {});
+      console.warn(`[admin-ai-test] chat probe HTTP ${chatRes.status}`);
       return NextResponse.json({
         ok: false,
         error: `Provider menolak permintaan (HTTP ${chatRes.status}).`,
