@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/public-env";
+import { loginErrorMessage } from "@/lib/login-errors";
 import {
   Bot,
   Mail,
@@ -55,11 +56,7 @@ export default function LoginPage() {
       });
 
       if (error) {
-        setErrorMessage(
-          error.message === "Invalid login credentials"
-            ? "Email atau kata sandi tidak cocok. Silakan periksa kembali."
-            : error.message
-        );
+        setErrorMessage(loginErrorMessage(error));
       } else if (data.user) {
         setSuccessMessage("Login berhasil! Mengalihkan ke Dashboard...");
         // The proxy sends admins on to /admin.
