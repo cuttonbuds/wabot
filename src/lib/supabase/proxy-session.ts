@@ -1,5 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isAdmin } from "@/lib/roles";
+import { getRouteRedirect } from "@/lib/route-access";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -51,26 +53,18 @@ export async function updateSession(request: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    const isAuthPage =
-      request.nextUrl.pathname.startsWith("/login") ||
-      request.nextUrl.pathname.startsWith("/auth");
-    const isApiRoute = request.nextUrl.pathname.startsWith("/api");
-
-    // If unauthenticated and trying to access protected dashboard pages (excluding API routes), redirect to /login
-    if (!user && !isAuthPage && !isApiRoute) {
+    const target = getRouteRedirect({
+      pathname: request.nextUrl.pathname,
+      isAuthenticated: !!user,
+      isAdmin: isAdmin(user),
+    });
+    if (target) {
       const url = request.nextUrl.clone();
-      url.pathname = "/login";
-      return NextResponse.redirect(url);
-    }
-
-    // If authenticated and trying to access /login, redirect to /
-    if (user && isAuthPage) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/";
+      url.pathname = target;
       return NextResponse.redirect(url);
     }
   } catch (err) {
-    console.warn("[Middleware] Supabase auth check error, bypassing:", err);
+    console.warn("[Proxy] Supabase auth check error, bypassing:", err);
   }
 
   return supabaseResponse;
