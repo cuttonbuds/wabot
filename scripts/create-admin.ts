@@ -19,6 +19,19 @@ export function buildPromoteUpdate(existing: ExistingUser | null): {
   return { app_metadata: { ...(existing?.app_metadata ?? {}), role: "admin" }, ban_duration: "none" };
 }
 
+/**
+ * Admins have no tenant data. Promoting a former tenant leaves its WaSession,
+ * WAHA session and data in place; tell the operator to clean them up.
+ */
+export function promoteSessionWarning(session: { id: string } | null): string | null {
+  if (!session) return null;
+  return (
+    `PERINGATAN: akun ini masih punya sesi WhatsApp '${session.id}' beserta datanya ` +
+    `(kontak, pesan, konfigurasi AI). Data tersebut tetap ada setelah dinaikkan ke admin. ` +
+    `Hapus sesi di WAHA secara manual, atau hapus tenant ini dulu dari /admin lalu buat admin baru.`
+  );
+}
+
 export function parseArgs(argv: string[]): { email?: string; password?: string } {
   const get = (flag: string) => {
     const i = argv.indexOf(flag);
@@ -86,6 +99,20 @@ async function main() {
       );
       if (error) throw new Error(`Gagal menaikkan ke admin: status ${error.status ?? "?"}`);
       console.log(`${target} sekarang admin.`);
+      const { PrismaClient } = await import("@prisma/client");
+      const prisma = new PrismaClient();
+      try {
+        const session = await prisma.waSession.findUnique({
+          where: { userId: decision.userId },
+          select: { id: true },
+        });
+        const warning = promoteSessionWarning(session);
+        if (warning) console.warn(warning);
+      } catch {
+        console.warn("Tidak bisa memeriksa sesi WhatsApp milik akun ini; periksa manual di WAHA.");
+      } finally {
+        await prisma.$disconnect();
+      }
       return;
     }
     case "create": {

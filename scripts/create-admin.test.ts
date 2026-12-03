@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPromoteUpdate, decideAdminAction, parseArgs } from "./create-admin";
+import { buildPromoteUpdate, decideAdminAction, parseArgs, promoteSessionWarning } from "./create-admin";
 
 const LC = "2dddb6d7-eb94-4056-9fe3-e13dca2f4e71";
 
@@ -45,5 +45,17 @@ describe("buildPromoteUpdate", () => {
       app_metadata: { foo: 1, role: "admin" },
       ban_duration: "none",
     });
+  });
+});
+
+describe("promoteSessionWarning", () => {
+  it("warns when the promoted user still has a WhatsApp session", () => {
+    const w = promoteSessionWarning({ id: "usr_abc" });
+    expect(w).toContain("usr_abc");
+    expect(w).toMatch(/WAHA/);
+    expect(w).toMatch(/hapus/i);
+  });
+  it("returns null without a session", () => {
+    expect(promoteSessionWarning(null)).toBeNull();
   });
 });
