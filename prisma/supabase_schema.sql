@@ -206,3 +206,9 @@ CREATE TABLE IF NOT EXISTS user_profiles (
     created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Tutup akses REST Supabase (anon key bersifat publik). RLS tanpa policy +
+-- REVOKE; Prisma terhubung sebagai owner tabel sehingga tidak terpengaruh.
+ALTER TABLE platform_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_profiles ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON platform_settings, user_profiles FROM anon, authenticated;

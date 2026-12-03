@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { planMigration, formatPlan, type MigrationInputs } from "./migrate-admin-split";
+import { describe, expect, it, vi } from "vitest";
+import type { PrismaClient } from "@prisma/client";
+import { applyDdl, planMigration, formatPlan, type MigrationInputs } from "./migrate-admin-split";
 
 const LC = "2dddb6d7-eb94-4056-9fe3-e13dca2f4e71";
 
@@ -189,5 +190,44 @@ describe("formatPlan", () => {
     expect(out).not.toContain("sess-key");
     expect(out).toContain("(diisi)");
     expect(out).toContain("budi.santoso@gmail.com");
+  });
+
+  it("prints non-secret seeded URL/model values explicitly for verification", () => {
+    const env = { WEBHOOK_BASE_URL: "https://bot.example.com/" };
+    const out = formatPlan(planMigration(inputs({ env })));
+    expect(out).toContain("PERIKSA");
+    expect(out).toMatch(/wahaBaseUrl\s*=\s*http:\/\/waha\.internal:3000\s+\(akan diisi\)/);
+    expect(out).toMatch(/webhookBaseUrl\s*=\s*https:\/\/bot\.example\.com\s+\(akan diisi\)/);
+    expect(out).toMatch(/aiProviderBaseUrl\s*=\s*https:\/\/ai\.example\/v1\s+\(akan diisi\)/);
+    expect(out).toMatch(/aiModelName\s*=\s*gpt-x\s+\(akan diisi\)/);
+  });
+
+  it("shows existing DB values (kept as-is) and marks empty ones", () => {
+    const out = formatPlan(
+      planMigration(
+        inputs({ env: {}, luCerdasAiConfig: null, currentSettings: { webhookBaseUrl: "https://db.example" } }),
+      ),
+    );
+    expect(out).toMatch(/webhookBaseUrl\s*=\s*https:\/\/db\.example\s+\(sudah ada di DB\)/);
+    expect(out).toMatch(/aiModelName\s*=\s*\(kosong/);
+    expect(out).not.toContain("ai-secret");
+  });
+});
+
+describe("applyDdl", () => {
+  it("creates tables, enables RLS and revokes anon/authenticated access", async () => {
+    const exec = vi.fn().mockResolvedValue(0);
+    await applyDdl({ $executeRawUnsafe: exec } as unknown as PrismaClient);
+    const sql = exec.mock.calls.map((c) => String(c[0]).replace(/\s+/g, " ").trim());
+    expect(sql.some((q) => q.startsWith("CREATE TABLE IF NOT EXISTS platform_settings"))).toBe(true);
+    expect(sql.some((q) => q.startsWith("CREATE TABLE IF NOT EXISTS user_profiles"))).toBe(true);
+    expect(sql).toContain("ALTER TABLE platform_settings ENABLE ROW LEVEL SECURITY;");
+    expect(sql).toContain("ALTER TABLE user_profiles ENABLE ROW LEVEL SECURITY;");
+    expect(sql).toContain("REVOKE ALL ON platform_settings, user_profiles FROM anon, authenticated;");
+    const lastCreate = Math.max(
+      ...sql.map((q, i) => (q.startsWith("CREATE TABLE") ? i : -1)),
+    );
+    const firstSecurity = sql.findIndex((q) => q.startsWith("ALTER TABLE") || q.startsWith("REVOKE"));
+    expect(firstSecurity).toBeGreaterThan(lastCreate);
   });
 });

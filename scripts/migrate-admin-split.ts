@@ -33,6 +33,12 @@ export async function applyDdl(prisma: PrismaClient): Promise<void> {
       created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );`,
+    // Supabase exposes every public table over REST with the (public) anon key.
+    // RLS without policies + REVOKE closes that; Prisma connects as the table
+    // owner and is unaffected. All three statements are idempotent.
+    `ALTER TABLE platform_settings ENABLE ROW LEVEL SECURITY;`,
+    `ALTER TABLE user_profiles ENABLE ROW LEVEL SECURITY;`,
+    `REVOKE ALL ON platform_settings, user_profiles FROM anon, authenticated;`,
   ];
 
   for (const q of statements) {
@@ -92,6 +98,13 @@ export interface MigrationInputs {
 }
 
 export type SeedField = keyof PlanCurrentSettings;
+export const VERIFY_FIELDS = [
+  "wahaBaseUrl",
+  "webhookBaseUrl",
+  "aiProviderBaseUrl",
+  "aiModelName",
+] as const;
+export type VerifyField = (typeof VERIFY_FIELDS)[number];
 export interface SettingsSeed {
   wahaBaseUrl?: string;
   wahaApiKey?: string;
@@ -110,6 +123,8 @@ export interface MigrationPlan {
   usersToBan: { userId: string; email: string; sessionId: string | null }[];
   skippedAdmins: string[];
   settingsToSeed: SettingsSeed;
+  /** Non-secret values the platform will use after the run, for operator verification. */
+  verifyValues: { key: VerifyField; value: string | null; source: "db" | "seed" | null }[];
   effectiveWahaBaseUrl: string | null;
   sessionsWithDifferentUrl: { sessionId: string; email: string; apiUrl: string }[];
 }
@@ -201,6 +216,14 @@ export function planMigration(input: MigrationInputs): MigrationPlan {
     if (existing === null || existing === undefined) settingsToSeed[k] = v;
   }
 
+  const verifyValues: MigrationPlan["verifyValues"] = VERIFY_FIELDS.map((key) => {
+    const existing = clean(cur[key]);
+    if (existing) return { key, value: existing, source: "db" as const };
+    const seeded = settingsToSeed[key];
+    if (typeof seeded === "string") return { key, value: seeded, source: "seed" as const };
+    return { key, value: null, source: null };
+  });
+
   const effectiveWahaBaseUrl =
     cleanUrl(cur.wahaBaseUrl) ??
     (typeof settingsToSeed.wahaBaseUrl === "string" ? settingsToSeed.wahaBaseUrl : null);
@@ -223,6 +246,7 @@ export function planMigration(input: MigrationInputs): MigrationPlan {
     usersToBan,
     skippedAdmins,
     settingsToSeed: settingsToSeed as SettingsSeed,
+    verifyValues,
     effectiveWahaBaseUrl,
     sessionsWithDifferentUrl,
   };
@@ -255,6 +279,21 @@ export function formatPlan(plan: MigrationPlan): string {
     if (SECRET_SEED_FIELDS.includes(k)) L.push(`  ${k}: ${v ? "(diisi)" : "(kosong)"}`);
     else if (k === "defaultSystemPrompt") L.push(`  ${k}: (diisi, ${String(v).length} karakter)`);
     else L.push(`  ${k}: ${v}`);
+  }
+
+  L.push(
+    "",
+    "== PERIKSA: nilai URL/model yang dipakai platform setelah migrasi ==",
+    "  (nilai di DB mengalahkan env; pastikan ini nilai PRODUKSI, bukan dari .env lokal)",
+  );
+  for (const v of plan.verifyValues) {
+    const label =
+      v.source === "db" ? "(sudah ada di DB)" : v.source === "seed" ? "(akan diisi)" : "";
+    L.push(
+      v.value
+        ? `  ${v.key} = ${v.value}  ${label}`
+        : `  ${v.key} = (kosong, memakai env/default saat runtime)`,
+    );
   }
 
   L.push("", "== Sesi dengan api_url berbeda dari wahaBaseUrl (scan QR ulang bila diaktifkan) ==");
