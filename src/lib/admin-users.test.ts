@@ -215,7 +215,7 @@ describe("listTenantUsers", () => {
     expect(admin.auth.admin.listUsers).toHaveBeenCalledWith({ perPage: 1000 });
     expect(rows.map((r) => r.id)).toEqual(["u1", "u0"]);
     expect(rows[0]).toMatchObject({ businessName: "Toko Budi", isActive: false, waStatus: "WORKING" });
-    expect(rows[1]).toMatchObject({ businessName: "old", isActive: true, waStatus: null });
+    expect(rows[1]).toMatchObject({ businessName: "old", isActive: false, waStatus: null });
   });
 });
 

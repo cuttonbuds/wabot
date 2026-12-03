@@ -76,7 +76,7 @@ export async function listTenantUsers(): Promise<AdminUserRow[]> {
         id: u.id,
         email,
         businessName: profile?.businessName ?? fallbackBusinessName(email),
-        isActive: profile?.isActive ?? true,
+        isActive: profile?.isActive ?? false, // no profile = not a tenant yet (see checkUserAccess)
         waStatus: statusById.get(u.id) ?? null,
         createdAt: u.created_at,
       };

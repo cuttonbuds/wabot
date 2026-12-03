@@ -74,7 +74,7 @@ tidak berisi folder `scripts/` maupun `tsx`); jalankan dari checkout repo di mes
 2. `npm run db:migrate-admin -- --apply` dengan env yang sama. Script aman dijalankan ulang: hanya kolom
    `platform_settings` yang masih kosong yang diisi, dan profil yang sudah ada tidak diubah.
    Menghentikan sesi WAHA milik akun yang dinonaktifkan bisa gagal bila WAHA hanya bisa diakses dari
-   jaringan internal. Ini tidak berbahaya: bot mengabaikan pesan untuk tenant nonaktif. Sesi tersebut bisa
+   jaringan internal. Setelah kode baru di-deploy (langkah 4) ini tidak berbahaya: bot mengabaikan pesan untuk tenant nonaktif. Di antara langkah 2 dan 4 kode lama belum membaca status itu, jadi sesi yang gagal dihentikan masih bisa membalas sebentar; jarakkan langkah 2 dan 4 sesingkat mungkin. Sesi tersebut bisa
    dihentikan nanti langsung dari WAHA.
 3. `npm run admin:create -- --email <email> --password <password>` (env yang sama) untuk membuat admin
    pertama (atau menaikkan akun yang sudah ada; akun Lampung Cerdas ditolak).
