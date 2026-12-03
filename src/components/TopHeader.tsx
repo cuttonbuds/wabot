@@ -21,9 +21,16 @@ export const USER_PAGE_INFO: PageInfoMap = {
   "/gateway": { title: "WhatsApp Gateway", desc: "Hubungkan nomor WhatsApp lewat QR code" },
 };
 
+export const ADMIN_PAGE_INFO: PageInfoMap = {
+  "/admin/users": { title: "Kelola User", desc: "Tambah, nonaktifkan, dan kelola akun bisnis pengguna" },
+  "/admin/server": { title: "Kelola Server", desc: "Server WAHA dan sesi WhatsApp yang berjalan" },
+  "/admin/ai": { title: "Kelola AI", desc: "Provider LLM dan prompt default untuk bisnis baru" },
+  "/admin/webhook": { title: "Kelola Webhook", desc: "Alamat webhook, kunci HMAC, dan sinkronisasi sesi" },
+};
+
 export default function TopHeader({ onOpenMobileMenu, pageInfo }: TopHeaderProps) {
   const pathname = usePathname();
-  const page = pageInfo[pathname] || pageInfo["/"];
+  const page = pageInfo[pathname] || pageInfo["/"] || Object.values(pageInfo)[0];
 
   return (
     <header className="h-14 bg-white border-b border-[#e8e8eb] px-3 sm:px-6 flex items-center gap-3 sticky top-0 z-30 shrink-0">

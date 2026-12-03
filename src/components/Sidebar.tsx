@@ -36,7 +36,7 @@ const NAV_ITEMS = [
   { href: "/gateway", label: "WhatsApp Gateway", icon: QrCode },
 ];
 
-const STATUS_STYLE: Record<string, { dot: string; label: string }> = {
+export const STATUS_STYLE: Record<string, { dot: string; label: string }> = {
   CONNECTED: { dot: "bg-emerald-500", label: "WhatsApp terhubung" },
   SCAN_QR: { dot: "bg-amber-500", label: "Perlu scan QR" },
   STARTING: { dot: "bg-amber-500", label: "Sesi sedang dimulai" },
