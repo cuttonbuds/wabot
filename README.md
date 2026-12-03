@@ -49,17 +49,37 @@ pengaturan di database kosong.
 ### Langkah manual di Supabase
 
 Supabase, Authentication, Sign In / Providers: matikan opsi *Allow new users to sign up*. Akun hanya dibuat
-oleh admin.
+oleh admin. Sebagai pengaman, akun non-admin yang login tanpa profil di `user_profiles` diperlakukan sebagai
+nonaktif (tidak dibuatkan sesi WA / konfigurasi AI), jadi pendaftaran liar tidak menjadi tenant.
 
 ### Urutan deploy
 
-1. Deploy kode. Sampai tabel `user_profiles` ada, API user mengembalikan 500, jadi lanjutkan langkah 2
-   segera setelah deploy.
-2. Jalankan migrasi di environment aplikasi yang sudah ter-deploy (mis. console container Easypanel) agar
-   env produksi (WAHA, webhook, HMAC) ikut terbaca dan tersalin ke `platform_settings`.
-   `npm run db:migrate-admin` untuk melihat rencana (dry-run, tidak menulis apa pun). Periksa daftar akun
-   yang akan dinonaktifkan dan sesi dengan `api_url` berbeda (perlu scan QR ulang bila diaktifkan).
-3. `npm run db:migrate-admin -- --apply` untuk menerapkan. Script aman dijalankan ulang: hanya kolom
+Migrasi dijalankan **sebelum** kode baru di-deploy. Kode lama mengabaikan tabel baru, jadi bot tetap jalan
+selama langkah 1-3. Script migrasi **tidak bisa** dijalankan dari dalam container produksi (image runner
+tidak berisi folder `scripts/` maupun `tsx`); jalankan dari checkout repo di mesin Anda.
+
+1. **Dry-run dengan nilai PRODUKSI.** Di mesin yang menjalankan script, set secara eksplisit (di shell atau
+   `.env` khusus produksi) semua variabel berikut ke nilai produksi:
+   `DATABASE_URL` dan `DIRECT_URL`, `SUPABASE_URL` + `SUPABASE_ANON_KEY` (atau `NEXT_PUBLIC_SUPABASE_URL` +
+   `NEXT_PUBLIC_SUPABASE_ANON_KEY`; bila keduanya ada, `NEXT_PUBLIC_*` yang dipakai),
+   `SUPABASE_SERVICE_ROLE_KEY`, `WAHA_BASE_URL`, `WAHA_API_KEY`, `WEBHOOK_BASE_URL`, `WAHA_WEBHOOK_HMAC_KEY`.
+   **Perhatian:** `.env` lokal biasanya berisi nilai development (mis. `WEBHOOK_BASE_URL` lain atau host
+   WAHA publik, bukan host internal). Nilai yang tersalin ke `platform_settings` **mengalahkan** env di
+   produksi, jadi nilai yang salah akan dipakai bot.
+   Lalu jalankan `npm run db:migrate-admin` (dry-run, tidak menulis apa pun). Periksa:
+   - bagian *PERIKSA*: baris `wahaBaseUrl` dan `webhookBaseUrl` (juga `aiProviderBaseUrl`, `aiModelName`)
+     harus berisi nilai produksi;
+   - daftar akun yang akan dinonaktifkan;
+   - sesi dengan `api_url` berbeda (perlu scan QR ulang bila diaktifkan nanti).
+2. `npm run db:migrate-admin -- --apply` dengan env yang sama. Script aman dijalankan ulang: hanya kolom
    `platform_settings` yang masih kosong yang diisi, dan profil yang sudah ada tidak diubah.
-4. `npm run admin:create -- --email <email> --password <password>` untuk membuat admin pertama (atau menaikkan
-   akun yang sudah ada; akun Lampung Cerdas ditolak).
+   Menghentikan sesi WAHA milik akun yang dinonaktifkan bisa gagal bila WAHA hanya bisa diakses dari
+   jaringan internal. Ini tidak berbahaya: bot mengabaikan pesan untuk tenant nonaktif. Sesi tersebut bisa
+   dihentikan nanti langsung dari WAHA.
+3. `npm run admin:create -- --email <email> --password <password>` (env yang sama) untuk membuat admin
+   pertama (atau menaikkan akun yang sudah ada; akun Lampung Cerdas ditolak).
+4. Baru deploy kode baru.
+
+Nilai yang ter-seed bisa dikoreksi kapan saja oleh admin di `/admin` (Server, AI, Webhook). Sebagai jaring
+pengaman, bila kode baru ter-deploy sebelum migrasi, aplikasi memakai env/default untuk pengaturan platform
+dan bot tetap memproses pesan; namun dashboard user baru bisa dipakai setelah migrasi membuat profil.
