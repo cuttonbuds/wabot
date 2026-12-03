@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { getPlatformSettings } from "@/lib/platform-settings";
+import { isAdmin, checkUserAccess } from "@/lib/roles";
+import type { User } from "@supabase/supabase-js";
+
+export { isAdmin, checkUserAccess };
 
 export const DEFAULT_FALLBACK_USER_ID = "2dddb6d7-eb94-4056-9fe3-e13dca2f4e71";
 
@@ -23,8 +28,37 @@ export async function getAuthenticatedUser() {
   }
 }
 
+export async function getUserProfile(userId: string) {
+  return prisma.userProfile.findUnique({ where: { userId } });
+}
+
 /**
- * Require an authenticated user for API Route handlers.
+ * Require an admin for admin API Route handlers. Does NOT initialize tenant records.
+ */
+export async function requireAdmin(): Promise<
+  { user: User; errorResponse: null } | { user: null; errorResponse: NextResponse }
+> {
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return {
+      user: null,
+      errorResponse: NextResponse.json(
+        { error: "Unauthorized. Silakan login terlebih dahulu." },
+        { status: 401 }
+      ),
+    };
+  }
+  if (!isAdmin(user)) {
+    return {
+      user: null,
+      errorResponse: NextResponse.json({ error: "Forbidden." }, { status: 403 }),
+    };
+  }
+  return { user, errorResponse: null };
+}
+
+/**
+ * Require an authenticated tenant user for API Route handlers.
  * Returns either { user, errorResponse: null } or { user: null, errorResponse: NextResponse }
  */
 export async function requireAuthUser() {
@@ -39,6 +73,27 @@ export async function requireAuthUser() {
     };
   }
 
+  const profile = await getUserProfile(user.id);
+  const access = checkUserAccess(user, profile);
+  if (access === "admin") {
+    return {
+      user: null,
+      errorResponse: NextResponse.json(
+        { error: "Akun admin tidak memakai fitur user." },
+        { status: 403 }
+      ),
+    };
+  }
+  if (access === "inactive") {
+    return {
+      user: null,
+      errorResponse: NextResponse.json(
+        { error: "Akun dinonaktifkan. Hubungi admin." },
+        { status: 403 }
+      ),
+    };
+  }
+
   // Ensure this user has basic records initialized
   await ensureUserInitialized(user.id, user.email);
 
@@ -48,8 +103,22 @@ export async function requireAuthUser() {
 /**
  * Initializes default session and AI config for a user if they don't already exist.
  */
-export async function ensureUserInitialized(userId: string, email?: string) {
+export async function ensureUserInitialized(
+  userId: string,
+  email?: string,
+  businessName?: string
+) {
   try {
+    // 0. Ensure a UserProfile exists (existing profile is left untouched)
+    await prisma.userProfile.upsert({
+      where: { userId },
+      update: {},
+      create: {
+        userId,
+        businessName: businessName || (email ? email.split("@")[0] : "Bisnis"),
+      },
+    });
+
     // 1. Check & initialize dedicated WaSession for this user
     const existingSession = await prisma.waSession.findUnique({
       where: { userId },
@@ -76,26 +145,9 @@ export async function ensureUserInitialized(userId: string, email?: string) {
     });
 
     if (!existingAi) {
-      const defaultPrompt = `Kamu adalah Kak Cerdas, Konsultan Edukasi & Sales Resmi dari Lembaga Bimbingan "Lampung Cerdas".
-Tugasmu adalah menyapa siswa/orang tua dengan ramah, hangat, santun, dan penuh semangat ("Halo Kak!", "Halo Sobat Cerdas!").
-
-Panduan Komunikasi:
-1. Pahami kebutuhan calon siswa (target kampus, jalur seleksi SNBP/SNBT/Kedinasan/Mandiri, atau kebutuhan beasiswa).
-2. Berikan informasi paket program Lampung Cerdas yang paling relevan secara akurat berdasarkan Knowledge Base.
-3. Selalu arahkan ke solusi bimbingan terbaik dan ajak untuk mendaftar atau konsultasi lebih lanjut dengan ramah.
-4. Jika ditanya harga, jelaskan manfaat & fasilitas lengkapnya terlebih dahulu.
-5. Format jawaban terstruktur, ramah, dan ringkas siap baca di WhatsApp.`;
-
+      const { defaultSystemPrompt } = await getPlatformSettings();
       await prisma.aiConfiguration.create({
-        data: {
-          userId,
-          providerBaseUrl: "https://api.openai.com/v1",
-          apiKey: "",
-          modelName: "gpt-4o-mini",
-          temperature: 0.6,
-          maxTokens: 600,
-          systemPrompt: defaultPrompt,
-        },
+        data: { userId, systemPrompt: defaultSystemPrompt },
       });
       console.log(`[Multi-Tenancy] Initialized AiConfiguration for user ${userId}`);
     }
