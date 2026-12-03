@@ -194,6 +194,14 @@ export async function deleteTenantUser(userId: string, confirmEmail: string): Pr
     throw new AdminUserError(400, "Email konfirmasi tidak cocok.");
   }
 
+  // Ban first: if a later step (notably deleteUser) fails, the account cannot
+  // log in again and re-initialize itself as a tenant.
+  const client = createAdminClient();
+  const { error: banError } = await client.auth.admin.updateUserById(userId, {
+    ban_duration: BAN_FOREVER,
+  });
+  if (banError) throw supabaseFailure(banError);
+
   const session = await prisma.waSession.findUnique({ where: { userId } });
   if (session) {
     const res = await deleteWahaSession(session.id);
@@ -213,6 +221,6 @@ export async function deleteTenantUser(userId: string, confirmEmail: string): Pr
     prisma.userProfile.deleteMany({ where: { userId } }),
   ]);
 
-  const { error } = await createAdminClient().auth.admin.deleteUser(userId);
+  const { error } = await client.auth.admin.deleteUser(userId);
   if (error) throw supabaseFailure(error);
 }

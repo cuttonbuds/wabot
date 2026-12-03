@@ -172,13 +172,15 @@ describe("deleteTenantUser", () => {
     await expect(deleteTenantUser("adm", "a@x.id")).rejects.toMatchObject({ status: 400 });
     expect(admin.auth.admin.deleteUser).not.toHaveBeenCalled();
   });
-  it("urutan: WAHA -> transaksi DB -> hapus auth user", async () => {
+  it("urutan: ban auth user -> WAHA -> transaksi DB -> hapus auth user", async () => {
     const order: string[] = [];
+    admin.auth.admin.updateUserById.mockImplementation(async () => (order.push("ban"), { data: {}, error: null }));
     wahaMock.deleteWahaSession.mockImplementation(async () => (order.push("waha"), { success: true }));
     prismaMock.$transaction.mockImplementation(async () => (order.push("db"), []));
     admin.auth.admin.deleteUser.mockImplementation(async () => (order.push("auth"), { data: {}, error: null }));
     await deleteTenantUser("u1", "BUDI@x.id");
-    expect(order).toEqual(["waha", "db", "auth"]);
+    expect(order).toEqual(["ban", "waha", "db", "auth"]);
+    expect(admin.auth.admin.updateUserById).toHaveBeenCalledWith("u1", { ban_duration: "876000h" });
     expect(wahaMock.deleteWahaSession).toHaveBeenCalledWith("usr_u1");
     expect(prismaMock.contact.deleteMany).toHaveBeenCalledWith({ where: { userId: "u1" } });
     expect(prismaMock.userProfile.deleteMany).toHaveBeenCalledWith({ where: { userId: "u1" } });
@@ -188,10 +190,18 @@ describe("deleteTenantUser", () => {
     await deleteTenantUser("u1", "budi@x.id");
     expect(admin.auth.admin.deleteUser).toHaveBeenCalledWith("u1");
   });
-  it("transaksi DB gagal -> user auth tidak dihapus", async () => {
+  it("ban gagal -> tidak ada yang dihapus", async () => {
+    admin.auth.admin.updateUserById.mockResolvedValue({ data: {}, error: { message: "x", status: 500 } });
+    await expect(deleteTenantUser("u1", "budi@x.id")).rejects.toBeInstanceOf(AdminUserError);
+    expect(wahaMock.deleteWahaSession).not.toHaveBeenCalled();
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+    expect(admin.auth.admin.deleteUser).not.toHaveBeenCalled();
+  });
+  it("transaksi DB gagal -> user auth tidak dihapus (tetap di-ban)", async () => {
     prismaMock.$transaction.mockRejectedValue(new Error("tx"));
     await expect(deleteTenantUser("u1", "budi@x.id")).rejects.toThrow("tx");
     expect(admin.auth.admin.deleteUser).not.toHaveBeenCalled();
+    expect(admin.auth.admin.updateUserById).toHaveBeenCalledWith("u1", { ban_duration: "876000h" });
   });
 });
 
