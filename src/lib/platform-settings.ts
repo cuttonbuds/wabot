@@ -1,5 +1,6 @@
 import type { PlatformSetting } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { isMissingTableError } from "@/lib/db-errors";
 
 export type PlatformSettingRow = PlatformSetting;
 
@@ -90,11 +91,26 @@ export function applySecretUpdate(
 }
 
 let cache: { value: PlatformSettings; expiresAt: number } | null = null;
+let warnedMissingTable = false;
 
 export async function getPlatformSettings(): Promise<PlatformSettings> {
   const now = Date.now();
   if (cache && cache.expiresAt > now) return cache.value;
-  const row = await prisma.platformSetting.findUnique({ where: { id: SETTINGS_ID } });
+  let row: PlatformSettingRow | null;
+  try {
+    row = await prisma.platformSetting.findUnique({ where: { id: SETTINGS_ID } });
+  } catch (err) {
+    if (!isMissingTableError(err)) throw err;
+    // Migration not applied yet: run on env/defaults. Not cached, so the table
+    // is picked up as soon as it exists.
+    if (!warnedMissingTable) {
+      warnedMissingTable = true;
+      console.warn(
+        "[PlatformSettings] Tabel platform_settings belum ada; memakai env/default. Jalankan npm run db:migrate-admin.",
+      );
+    }
+    return resolvePlatformSettings(null, process.env);
+  }
   const value = resolvePlatformSettings(row, process.env);
   cache = { value, expiresAt: now + CACHE_TTL_MS };
   return value;

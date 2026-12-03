@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+const { findUnique } = vi.hoisted(() => ({ findUnique: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({ prisma: { platformSetting: { findUnique } } }));
 
 import {
   resolvePlatformSettings,
@@ -64,4 +65,49 @@ describe("applySecretUpdate", () => {
   it("nilai ter-mask → tetap", () => expect(applySecretUpdate("old", "••••1234")).toBe("old"));
   it("null → dihapus", () => expect(applySecretUpdate("old", null)).toBeNull());
   it("nilai baru → diganti (trim)", () => expect(applySecretUpdate("old", " new ")).toBe("new"));
+});
+
+describe("getPlatformSettings (tabel belum ada)", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    findUnique.mockReset();
+  });
+
+  it("P2021 -> memakai env/default, tidak melempar, warning sekali", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    findUnique.mockRejectedValue(Object.assign(new Error("table missing"), { code: "P2021" }));
+    vi.stubEnv("WAHA_BASE_URL", "http://env-waha:3000/");
+    try {
+      const mod = await import("./platform-settings");
+      const s = await mod.getPlatformSettings();
+      expect(s.wahaBaseUrl).toBe("http://env-waha:3000");
+      expect(s.aiModelName).toBe("gpt-4o-mini");
+      // The fallback is not cached (picks up the table as soon as it exists),
+      // but the warning is logged only once.
+      const s2 = await mod.getPlatformSettings();
+      expect(s2.wahaBaseUrl).toBe("http://env-waha:3000");
+      expect(findUnique).toHaveBeenCalledTimes(2);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+      warn.mockRestore();
+    }
+  });
+
+  it("'relation ... does not exist' -> fallback juga", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    findUnique.mockRejectedValue(new Error('relation "platform_settings" does not exist'));
+    try {
+      const mod = await import("./platform-settings");
+      await expect(mod.getPlatformSettings()).resolves.toMatchObject({ aiMaxTokens: 600 });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("error lain tetap dilempar", async () => {
+    findUnique.mockRejectedValue(new Error("connection refused"));
+    const mod = await import("./platform-settings");
+    await expect(mod.getPlatformSettings()).rejects.toThrow("connection refused");
+  });
 });

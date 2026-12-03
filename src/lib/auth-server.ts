@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { getPlatformSettings } from "@/lib/platform-settings";
+import { isMissingTableError } from "@/lib/db-errors";
 import { isAdmin, checkUserAccess } from "@/lib/roles";
 import type { User } from "@supabase/supabase-js";
 
@@ -28,8 +29,21 @@ export async function getAuthenticatedUser() {
   }
 }
 
+/**
+ * Returns the tenant profile, or null when it does not exist. Also returns null
+ * when the user_profiles table does not exist yet (migration not applied), so
+ * callers such as the bot pipeline keep working during the deploy window.
+ */
 export async function getUserProfile(userId: string) {
-  return prisma.userProfile.findUnique({ where: { userId } });
+  try {
+    return await prisma.userProfile.findUnique({ where: { userId } });
+  } catch (err) {
+    if (isMissingTableError(err)) {
+      console.warn("[Auth Server] Tabel user_profiles belum ada; profil dianggap tidak ada.");
+      return null;
+    }
+    throw err;
+  }
 }
 
 /**

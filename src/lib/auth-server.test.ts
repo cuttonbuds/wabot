@@ -17,7 +17,7 @@ vi.mock("@/lib/platform-settings", () => ({
   getPlatformSettings: async () => ({ defaultSystemPrompt: "PROMPT" }),
 }));
 
-import { requireAuthUser, requireAdmin, ensureUserInitialized } from "./auth-server";
+import { requireAuthUser, requireAdmin, ensureUserInitialized, getUserProfile } from "./auth-server";
 
 const adminUser = { id: "a1", email: "a@x.com", app_metadata: { role: "admin" } };
 const tenant = { id: "u1", email: "budi@x.com", app_metadata: {} };
@@ -88,5 +88,24 @@ describe("ensureUserInitialized", () => {
     expect(prismaMock.userProfile.upsert).toHaveBeenCalledWith(
       expect.objectContaining({ where: { userId: "u1" }, create: { userId: "u1", businessName: "budi" } })
     );
+  });
+});
+
+describe("getUserProfile", () => {
+  it("tabel user_profiles belum ada (P2021) -> null, tidak melempar", async () => {
+    prismaMock.userProfile.findUnique.mockRejectedValue(
+      Object.assign(new Error("table missing"), { code: "P2021" }),
+    );
+    await expect(getUserProfile("u1")).resolves.toBeNull();
+  });
+  it("pesan 'relation ... does not exist' -> null", async () => {
+    prismaMock.userProfile.findUnique.mockRejectedValue(
+      new Error('relation "user_profiles" does not exist'),
+    );
+    await expect(getUserProfile("u1")).resolves.toBeNull();
+  });
+  it("error lain tetap dilempar", async () => {
+    prismaMock.userProfile.findUnique.mockRejectedValue(new Error("connection refused"));
+    await expect(getUserProfile("u1")).rejects.toThrow("connection refused");
   });
 });
