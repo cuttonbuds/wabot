@@ -8,6 +8,7 @@ import {
 } from "./gateway";
 import { processCustomerMessageWithAi, validateAndCleanCustomerName } from "./ai-agent";
 import { getPhoneNumberFromLid } from "./waha";
+import { getUserProfile } from "./auth-server";
 
 
 export interface WebhookMessagePayload {
@@ -35,7 +36,8 @@ export interface PipelineExecutionResult {
     | "AI_REPLIED"
     | "ERROR"
     | "DUPLICATE_IGNORED"
-    | "IGNORED_UNKNOWN_SESSION";
+    | "IGNORED_UNKNOWN_SESSION"
+    | "IGNORED_INACTIVE_USER";
   contactId?: number;
   customerMessage?: string;
   aiReplyMessage?: string;
@@ -150,6 +152,13 @@ export async function executeBotPipeline(
     }
 
     const resolvedUserId: string = sessionRecord.userId;
+
+    // Tenant dinonaktifkan admin: abaikan pesan sebelum kontak dibuat / AI dipanggil.
+    const ownerProfile = await getUserProfile(resolvedUserId);
+    if (ownerProfile?.isActive === false) {
+      console.warn(`[Pipeline] Ignored message for inactive user '${resolvedUserId}'.`);
+      return { success: true, actionTaken: "IGNORED_INACTIVE_USER" };
+    }
 
     const activeSessionId = sessionRecord.id;
 

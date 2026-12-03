@@ -125,9 +125,20 @@ async function executeFollowUpScanner(req: NextRequest) {
     // Determine filter scope for rules:
     // - Authenticated via cron secret: process ALL active rules (every tenant). userId query is ignored.
     // - Authenticated via login session: only this user's rules.
-    const whereRules: { isActive: boolean; userId?: string } = { isActive: true };
+    // - Cron mode skips rules owned by deactivated tenants.
+    const whereRules: { isActive: boolean; userId?: string | { notIn: string[] } } = {
+      isActive: true,
+    };
     if (user) {
       whereRules.userId = user.id;
+    } else {
+      const inactive = await prisma.userProfile.findMany({
+        where: { isActive: false },
+        select: { userId: true },
+      });
+      if (inactive.length > 0) {
+        whereRules.userId = { notIn: inactive.map((p) => p.userId) };
+      }
     }
 
     const rules = await prisma.followUpRule.findMany({

@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { getPlatformSettings } from "./platform-settings";
 
 export interface AiLeadStructuredOutput {
   customer_message: string;
@@ -353,9 +354,8 @@ export async function processCustomerMessageWithAi(
     where: { userId: targetUserId },
   });
 
-  const systemPrompt =
-    aiConfig?.systemPrompt ||
-    "Kamu adalah Kak Cerdas, Konsultan Edukasi resmi dari Lembaga Bimbingan Belajar Lampung Cerdas.";
+  const settings = await getPlatformSettings();
+  const systemPrompt = aiConfig?.systemPrompt || settings.defaultSystemPrompt;
 
   // 2. Retrieve ALL Knowledge Documents scoped STRICTLY to this user (RAG)
   const allDocs = await prisma.knowledgeDocument.findMany({
@@ -376,7 +376,7 @@ export async function processCustomerMessageWithAi(
     .join("\n");
 
   // 4. Check if user configured an external LLM API key
-  if (aiConfig?.apiKey && aiConfig.apiKey.trim().length > 5) {
+  if (settings.aiApiKey && settings.aiApiKey.trim().length > 5) {
     try {
       const promptInstruction = `
 ${systemPrompt}
@@ -454,17 +454,17 @@ Struktur JSON yang dihasilkan HARUS PERSIS seperti berikut:
 `;
 
       const response = await fetch(
-        `${aiConfig.providerBaseUrl.replace(/\/+$/, "")}/chat/completions`,
+        `${settings.aiProviderBaseUrl.replace(/\/+$/, "")}/chat/completions`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${aiConfig.apiKey}`,
+            Authorization: `Bearer ${settings.aiApiKey}`,
           },
           body: JSON.stringify({
-            model: aiConfig.modelName || "gpt-4o-mini",
-            temperature: 0.2,
-            max_tokens: aiConfig.maxTokens ?? 700,
+            model: settings.aiModelName,
+            temperature: settings.aiTemperature,
+            max_tokens: settings.aiMaxTokens,
             response_format: { type: "json_object" },
             messages: [
               { role: "system", content: promptInstruction },
