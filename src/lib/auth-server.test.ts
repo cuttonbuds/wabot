@@ -52,8 +52,20 @@ describe("requireAuthUser", () => {
     expect(prismaMock.waSession.create).not.toHaveBeenCalled();
   });
 
+  it("profil belum ada -> inactive 403, tanpa inisialisasi (sign-up terbuka tidak membuat tenant)", async () => {
+    getUser.mockResolvedValue({ data: { user: tenant }, error: null });
+    prismaMock.userProfile.findUnique.mockResolvedValue(null);
+    const { user, errorResponse } = await requireAuthUser();
+    expect(user).toBeNull();
+    expect(errorResponse?.status).toBe(403);
+    expect(prismaMock.userProfile.upsert).not.toHaveBeenCalled();
+    expect(prismaMock.waSession.create).not.toHaveBeenCalled();
+    expect(prismaMock.aiConfiguration.create).not.toHaveBeenCalled();
+  });
+
   it("user aktif lolos dan diinisialisasi", async () => {
     getUser.mockResolvedValue({ data: { user: tenant }, error: null });
+    prismaMock.userProfile.findUnique.mockResolvedValue({ isActive: true });
     const { user, errorResponse } = await requireAuthUser();
     expect(errorResponse).toBeNull();
     expect(user?.id).toBe("u1");
@@ -86,7 +98,7 @@ describe("ensureUserInitialized", () => {
       data: { userId: "u1", systemPrompt: "PROMPT" },
     });
     expect(prismaMock.userProfile.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: "u1" }, create: { userId: "u1", businessName: "budi" } })
+      expect.objectContaining({ where: { userId: "u1" }, create: { userId: "u1", businessName: "budi", isActive: true } })
     );
   });
 });

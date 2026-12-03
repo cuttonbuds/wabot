@@ -15,8 +15,8 @@ describe("checkUserAccess", () => {
     expect(checkUserAccess({ app_metadata: { role: "admin" } }, null)).toBe("admin"));
   it("profil nonaktif -> inactive", () =>
     expect(checkUserAccess({ app_metadata: {} }, { isActive: false })).toBe("inactive"));
-  it("profil belum ada -> ok (akun lama, dibuat saat init)", () =>
-    expect(checkUserAccess({ app_metadata: {} }, null)).toBe("ok"));
+  it("profil belum ada -> inactive (bukan tenant; mis. sign-up terbuka)", () =>
+    expect(checkUserAccess({ app_metadata: {} }, null)).toBe("inactive"));
   it("profil aktif -> ok", () =>
     expect(checkUserAccess({ app_metadata: {} }, { isActive: true })).toBe("ok"));
 });

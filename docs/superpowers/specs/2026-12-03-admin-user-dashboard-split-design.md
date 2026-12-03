@@ -95,6 +95,12 @@ Dipilih **A** oleh pemilik proyek, sesuai rekomendasi.
   `requireAuthUser()` (API user) menolak admin dengan 403 *sebelum*
   `ensureUserInitialized()` dipanggil, supaya tidak tercipta sesi WA hantu yang
   ikut muncul di daftar Kelola Server / sinkron webhook. *(keputusan builder)*
+- Non-admin **tanpa** `UserProfile` bukan tenant (mis. pendaftaran liar bila
+  sign-up Supabase lupa dimatikan): `checkUserAccess` mengembalikan `inactive`
+  untuk jalur login (layout user, `requireAuthUser()`, follow-up mode login),
+  tanpa `ensureUserInitialized()`. Tenant hanya dibuat admin (`createTenantUser`)
+  atau migrasi. Jalur bot / cron / sinkron webhook tetap memperlakukan profil
+  kosong sebagai "tidak dinonaktifkan secara eksplisit". *(perbaikan review akhir)*
 
 ### Struktur rute
 

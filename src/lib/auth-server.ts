@@ -130,6 +130,7 @@ export async function ensureUserInitialized(
       create: {
         userId,
         businessName: businessName || (email ? email.split("@")[0] : "Bisnis"),
+        isActive: true,
       },
     });
 

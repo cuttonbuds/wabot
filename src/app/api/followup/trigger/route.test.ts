@@ -48,4 +48,15 @@ describe("followup trigger", () => {
     expect((await res.json()).error).toBe("Akun dinonaktifkan. Hubungi admin.");
     expect(prismaMock.followUpRule.findMany).not.toHaveBeenCalled();
   });
+
+  it("user login tanpa profil (bukan tenant) ditolak 403", async () => {
+    prismaMock.followUpRule.findMany.mockClear();
+    getAuthenticatedUser.mockResolvedValueOnce({ id: "stranger", app_metadata: {} });
+    getUserProfile.mockResolvedValueOnce(null);
+    const res = await POST(
+      new NextRequest("http://x/api/followup/trigger", { method: "POST" }),
+    );
+    expect(res.status).toBe(403);
+    expect(prismaMock.followUpRule.findMany).not.toHaveBeenCalled();
+  });
 });
