@@ -53,8 +53,6 @@ export async function resolveUserGatewayConfig(
 
   const config: GatewayConfig = {
     gatewayType: "WAHA",
-    apiUrl: sessionRecord.apiUrl,
-    apiKey: sessionRecord.apiKey,
     sessionId: sessionRecord.id,
     userId: sessionRecord.userId,
   };
@@ -130,7 +128,7 @@ export async function gatewayGetGroups(
   }
 ) {
   const { config } = await resolveUserGatewayConfig(options);
-  return await getWahaGroups(config.sessionId, config.apiUrl, config.apiKey, {
+  return await getWahaGroups(config.sessionId, {
     limit: options?.limit,
     offset: options?.offset,
     sortOrder: options?.sortOrder,

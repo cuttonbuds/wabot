@@ -1,12 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getWahaHeaders } from "@/lib/waha";
+import { getWahaConnection } from "@/lib/waha";
 import { prisma } from "@/lib/prisma";
 import { requireAuthUser } from "@/lib/auth-server";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-
-const DEFAULT_WAHA_URL = (process.env.WAHA_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
 
 export async function GET(req: NextRequest) {
   try {
@@ -39,8 +37,9 @@ export async function GET(req: NextRequest) {
 
     // 1. Try /api/{session}/auth/qr
     try {
-      const res = await fetch(`${DEFAULT_WAHA_URL}/api/${cleanSession}/auth/qr`, {
-        headers: getWahaHeaders({ Accept: "image/png, application/json" }),
+      const { baseUrl, headers } = await getWahaConnection({ Accept: "image/png, application/json" });
+      const res = await fetch(`${baseUrl}/api/${cleanSession}/auth/qr`, {
+        headers,
         signal: AbortSignal.timeout(8000),
       });
 
@@ -82,8 +81,9 @@ export async function GET(req: NextRequest) {
 
     // 2. Fallback to /api/sessions/{session}/auth/qr
     try {
-      const res = await fetch(`${DEFAULT_WAHA_URL}/api/sessions/${cleanSession}/auth/qr`, {
-        headers: getWahaHeaders({ Accept: "image/png, application/json" }),
+      const { baseUrl, headers } = await getWahaConnection({ Accept: "image/png, application/json" });
+      const res = await fetch(`${baseUrl}/api/sessions/${cleanSession}/auth/qr`, {
+        headers,
         signal: AbortSignal.timeout(8000),
       });
 

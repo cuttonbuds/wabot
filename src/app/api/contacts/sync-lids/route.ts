@@ -24,8 +24,6 @@ export async function POST(req: NextRequest) {
       where: { userId: user!.id },
     });
     const sessionName = userSession?.id || "bot";
-    const apiUrl = userSession?.apiUrl;
-    const apiKey = userSession?.apiKey;
 
     // Query contacts belonging to this user
     const whereClause: any = {
@@ -85,7 +83,7 @@ export async function POST(req: NextRequest) {
 
       try {
         // 2. Query WAHA for mapping LID -> Real Phone
-        const resolved = await getPhoneNumberFromLid(lidToResolve, sessionName, apiUrl, apiKey);
+        const resolved = await getPhoneNumberFromLid(lidToResolve, sessionName);
 
         if (resolved?.phoneNumber && resolved.phoneNumber !== lidToResolve) {
           const cleanPhone = resolved.phoneNumber.replace(/[^0-9]/g, "");

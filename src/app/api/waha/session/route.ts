@@ -10,10 +10,18 @@ import {
   createWahaSession,
   ensureWahaSession,
   syncWahaWebhookConfig,
-  getWahaHeaders,
+  getWahaConnection,
   buildWebhookUrl,
 } from "@/lib/waha";
 import { requireAuthUser } from "@/lib/auth-server";
+
+/** Never expose server credentials of a session record to the browser. */
+function toPublicSession<T extends Record<string, any> | null>(session: T) {
+  if (!session) return session;
+  const { apiUrl, apiKey, authUsername, authPassword, ...safe } = session as Record<string, any>;
+  void apiUrl; void apiKey; void authUsername; void authPassword;
+  return safe;
+}
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -65,20 +73,18 @@ export async function GET(req: NextRequest) {
     // ==========================================
     let wahaConnected = false;
     try {
-      const pingRes = await fetch(
-        `${(session as any).apiUrl || process.env.WAHA_BASE_URL || "http://localhost:3000"}/api/sessions`,
-        {
-          method: "GET",
-          headers: getWahaHeaders(),
-          signal: AbortSignal.timeout(4000),
-        }
-      );
+      const { baseUrl, headers } = await getWahaConnection();
+      const pingRes = await fetch(`${baseUrl}/api/sessions`, {
+        method: "GET",
+        headers,
+        signal: AbortSignal.timeout(4000),
+      });
       wahaConnected = pingRes.ok || pingRes.status === 401;
     } catch {
       wahaConnected = false;
     }
 
-    const webhookUrl = buildWebhookUrl(targetSession, user!.id, req);
+    const webhookUrl = await buildWebhookUrl(targetSession, req);
     if (wahaConnected) {
       await ensureWahaSession(targetSession, webhookUrl);
     }
@@ -132,7 +138,7 @@ export async function GET(req: NextRequest) {
     }
 
     return NextResponse.json({
-      session,
+      session: toPublicSession(session),
       me: meInfo,
       qr: liveQrDataUrl,
       qrUrl: qrProxyUrl,
@@ -175,26 +181,17 @@ export async function POST(req: NextRequest) {
     // ACTION: UPDATE GATEWAY CONFIGURATION
     // ==========================================
     if (action === "update_gateway_config") {
-      const aUrl =
-        typeof body.apiUrl !== "undefined"
-          ? body.apiUrl?.trim() || null
-          : (session as any).apiUrl;
-      const aKey =
-        typeof body.apiKey !== "undefined"
-          ? body.apiKey?.trim() || null
-          : (session as any).apiKey;
       const sName = body.sessionName?.trim() || session.sessionName;
 
-      await prisma.$executeRaw`UPDATE wa_sessions SET gateway_type = 'WAHA', api_url = ${aUrl}, api_key = ${aKey}, session_name = ${sName}, updated_at = NOW() WHERE id = ${session.id}`;
-
-      session = await prisma.waSession.findUnique({
+      session = await prisma.waSession.update({
         where: { id: session.id },
+        data: { sessionName: sName },
       });
 
       return NextResponse.json({
         success: true,
         message: "Konfigurasi WAHA berhasil disimpan.",
-        session,
+        session: toPublicSession(session),
       });
     }
 
@@ -207,7 +204,7 @@ export async function POST(req: NextRequest) {
     // ==========================================
     // DISPATCH ACTIONS TO WAHA
     // ==========================================
-    const webhookUrl = buildWebhookUrl(targetSession, user!.id, req);
+    const webhookUrl = await buildWebhookUrl(targetSession, req);
     let webhookSyncNote = "";
 
     if (action === "create" || action === "register") {
@@ -335,7 +332,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       message: responseMsg + webhookSyncNote,
-      session,
+      session: toPublicSession(session),
       me: meInfo,
       qr: qrCodeRaw,
       qrUrl: `/api/waha/qr?session=${encodeURIComponent(targetSession)}`,

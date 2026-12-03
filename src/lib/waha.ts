@@ -3,89 +3,65 @@
  * Specs based on WAHA API documentation with X-Api-Key header support
  */
 
-const DEFAULT_WAHA_URL = (process.env.WAHA_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
+import { getPlatformSettings } from "@/lib/platform-settings";
+
 const DEFAULT_SESSION = process.env.WAHA_SESSION_NAME || "default";
 
 /**
- * Returns request headers with Content-Type and X-Api-Key if configured
+ * Resolves the WAHA server URL and request headers (Content-Type + X-Api-Key)
+ * from the global platform settings.
  */
-export function getWahaHeaders(extraHeaders: Record<string, string> = {}): Record<string, string> {
+export async function getWahaConnection(
+  extraHeaders: Record<string, string> = {},
+): Promise<{ baseUrl: string; headers: Record<string, string> }> {
+  const settings = await getPlatformSettings();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...extraHeaders,
   };
-
-  const apiKey = process.env.WAHA_API_KEY?.trim();
-  if (apiKey) {
-    headers["X-Api-Key"] = apiKey;
+  if (settings.wahaApiKey) {
+    headers["X-Api-Key"] = settings.wahaApiKey;
   }
-
-  return headers;
+  return { baseUrl: settings.wahaBaseUrl, headers };
 }
 
 /**
- * Resolves the base URL used for incoming webhooks.
- * Prioritizes WEBHOOK_BASE_URL, APP_URL, or NEXT_PUBLIC_APP_URL in .env,
- * falling back dynamically to request headers or origin.
+ * Builds the webhook URL for a given session. The tenant is resolved strictly
+ * from the (HMAC-verified) session name, so no user id is part of the URL.
+ * Base URL: platform setting, else request headers/origin, else localhost.
  */
-export function getWebhookBaseUrl(req?: any): string {
-  const envUrl =
-    process.env.WEBHOOK_BASE_URL ||
-    process.env.APP_URL ||
-    process.env.NEXT_PUBLIC_APP_URL;
+export async function buildWebhookUrl(sessionName: string, req?: any): Promise<string> {
+  const settings = await getPlatformSettings();
+  let baseUrl = settings.webhookBaseUrl;
 
-  if (envUrl?.trim()) {
-    return envUrl.trim().replace(/\/+$/, "");
-  }
-
-  if (req) {
+  if (!baseUrl && req) {
     try {
       const headers = "headers" in req ? req.headers : null;
       const proto = headers?.get("x-forwarded-proto") || "http";
       const host = headers?.get("x-forwarded-host") || headers?.get("host");
       if (host) {
-        return `${proto}://${host}`.replace(/\/+$/, "");
-      }
-      if (req.nextUrl?.origin) {
-        return req.nextUrl.origin.replace(/\/+$/, "");
+        baseUrl = `${proto}://${host}`.replace(/\/+$/, "");
+      } else if (req.nextUrl?.origin) {
+        baseUrl = req.nextUrl.origin.replace(/\/+$/, "");
       }
     } catch {}
   }
 
-  return "http://localhost:3000";
-}
-
-/**
- * Builds the webhook URL for a given session.
- * NOTE: `userId` is intentionally NOT included in the URL anymore. The webhook handler
- * resolves the tenant strictly from the (HMAC-verified) session name. The parameter is
- * kept in the signature for call-site compatibility only.
- */
-export function buildWebhookUrl(
-  sessionName: string,
-  _userId?: string,
-  req?: any
-): string {
-  const baseUrl = getWebhookBaseUrl(req);
-  return `${baseUrl}/api/waha/webhook?session=${encodeURIComponent(sessionName)}`;
+  return `${baseUrl || "http://localhost:3000"}/api/waha/webhook?session=${encodeURIComponent(sessionName)}`;
 }
 
 /**
  * Builds the webhook config entry registered on a WAHA session, including the HMAC key
  * so that WAHA signs every delivery (X-Webhook-Hmac / X-Webhook-Hmac-Algorithm).
  */
-export function getWebhookHmacKey(): string | null {
-  return process.env.WAHA_WEBHOOK_HMAC_KEY?.trim() || null;
-}
-
 export function buildWebhookConfig(
   webhookUrl: string,
-  existing?: Record<string, any> | null
+  existing: Record<string, any> | null | undefined,
+  hmacKey: string | null,
 ): Record<string, any> {
-  const hmacKey = getWebhookHmacKey();
   if (!hmacKey) {
     console.warn(
-      "[WAHA] WAHA_WEBHOOK_HMAC_KEY kosong. Webhook didaftarkan tanpa hmac; /api/waha/webhook menerima request tanpa verifikasi."
+      "[WAHA] HMAC key webhook kosong. Webhook didaftarkan tanpa hmac; /api/waha/webhook menerima request tanpa verifikasi."
     );
   }
 
@@ -129,8 +105,9 @@ export async function getWahaQr(session: string = DEFAULT_SESSION): Promise<Waha
 
   // Try /api/{session}/auth/qr
   try {
-    const res = await fetch(`${DEFAULT_WAHA_URL}/api/${cleanSession}/auth/qr`, {
-      headers: getWahaHeaders({ Accept: "application/json, image/png" }),
+    const { baseUrl, headers } = await getWahaConnection({ Accept: "application/json, image/png" });
+    const res = await fetch(`${baseUrl}/api/${cleanSession}/auth/qr`, {
+headers,
       signal: AbortSignal.timeout(8000),
     });
 
@@ -159,8 +136,9 @@ export async function getWahaQr(session: string = DEFAULT_SESSION): Promise<Waha
 
   // Fallback /api/sessions/{session}/auth/qr
   try {
-    const res = await fetch(`${DEFAULT_WAHA_URL}/api/sessions/${cleanSession}/auth/qr`, {
-      headers: getWahaHeaders({ Accept: "application/json, image/png" }),
+    const { baseUrl, headers } = await getWahaConnection({ Accept: "application/json, image/png" });
+    const res = await fetch(`${baseUrl}/api/sessions/${cleanSession}/auth/qr`, {
+headers,
       signal: AbortSignal.timeout(8000),
     });
 
@@ -205,13 +183,14 @@ export async function createWahaSession(
 
     if (webhookUrl) {
       bodyPayload.config = {
-        webhooks: [buildWebhookConfig(webhookUrl)],
+        webhooks: [buildWebhookConfig(webhookUrl, null, (await getPlatformSettings()).webhookHmacKey)],
       };
     }
 
-    const res = await fetch(`${DEFAULT_WAHA_URL}/api/sessions`, {
+    const { baseUrl, headers } = await getWahaConnection();
+    const res = await fetch(`${baseUrl}/api/sessions`, {
       method: "POST",
-      headers: getWahaHeaders(),
+headers,
       body: JSON.stringify(bodyPayload),
       signal: AbortSignal.timeout(10000),
     });
@@ -238,7 +217,11 @@ export async function createWahaSession(
  * Checks whether the webhook config stored on a WAHA session already matches
  * what this app would register (same URL, "message" event, same HMAC key).
  */
-export function isWahaWebhookConfigSynced(sessionInfo: any, webhookUrl: string): boolean {
+export function isWahaWebhookConfigSynced(
+  sessionInfo: any,
+  webhookUrl: string,
+  expectedKey: string | null,
+): boolean {
   const webhooks: any[] = Array.isArray(sessionInfo?.config?.webhooks)
     ? sessionInfo.config.webhooks
     : [];
@@ -250,7 +233,6 @@ export function isWahaWebhookConfigSynced(sessionInfo: any, webhookUrl: string):
   const events: string[] = Array.isArray(existing?.events) ? existing.events : [];
   if (!events.includes("message")) return false;
 
-  const expectedKey = getWebhookHmacKey();
   if (!expectedKey) {
     // Nothing to enforce; never treat a missing env key as a reason to PUT.
     return true;
@@ -285,11 +267,13 @@ export async function updateWahaSessionWebhook(
 ): Promise<{ success: boolean; error?: string }> {
   const cleanSession = encodeURIComponent(session.trim());
   try {
-    const res = await fetch(`${DEFAULT_WAHA_URL}/api/sessions/${cleanSession}`, {
+    const { webhookHmacKey } = await getPlatformSettings();
+    const { baseUrl, headers } = await getWahaConnection();
+    const res = await fetch(`${baseUrl}/api/sessions/${cleanSession}`, {
       method: "PUT",
-      headers: getWahaHeaders(),
+headers,
       body: JSON.stringify({
-        config: { webhooks: [buildWebhookConfig(webhookUrl, existingWebhook)] },
+        config: { webhooks: [buildWebhookConfig(webhookUrl, existingWebhook, webhookHmacKey)] },
       }),
       signal: AbortSignal.timeout(15000),
     });
@@ -325,7 +309,8 @@ export async function syncWahaWebhookConfig(
   const info = sessionInfo ?? (await getWahaSession(cleanSession));
   if (!info) return { updated: false, error: "Session not found in WAHA" };
 
-  if (isWahaWebhookConfigSynced(info, webhookUrl)) {
+  const { webhookHmacKey } = await getPlatformSettings();
+  if (isWahaWebhookConfigSynced(info, webhookUrl, webhookHmacKey)) {
     return { updated: false };
   }
 
@@ -390,9 +375,10 @@ export async function ensureWahaSession(
 export async function getWahaMe(session: string = DEFAULT_SESSION): Promise<any | null> {
   const cleanSession = encodeURIComponent(session.trim());
   try {
-    const res = await fetch(`${DEFAULT_WAHA_URL}/api/sessions/${cleanSession}/me`, {
+    const { baseUrl, headers } = await getWahaConnection();
+    const res = await fetch(`${baseUrl}/api/sessions/${cleanSession}/me`, {
       method: "GET",
-      headers: getWahaHeaders(),
+headers,
       signal: AbortSignal.timeout(6000),
     });
 
@@ -414,9 +400,10 @@ export async function getWahaMe(session: string = DEFAULT_SESSION): Promise<any 
 export async function stopWahaSession(session: string = DEFAULT_SESSION): Promise<{ success: boolean; error?: string }> {
   const cleanSession = encodeURIComponent(session);
   try {
-    const res = await fetch(`${DEFAULT_WAHA_URL}/api/sessions/${cleanSession}/stop`, {
+    const { baseUrl, headers } = await getWahaConnection();
+    const res = await fetch(`${baseUrl}/api/sessions/${cleanSession}/stop`, {
       method: "POST",
-      headers: getWahaHeaders(),
+headers,
       signal: AbortSignal.timeout(8000),
     });
 
@@ -434,9 +421,10 @@ export async function stopWahaSession(session: string = DEFAULT_SESSION): Promis
 export async function startWahaSession(session: string = DEFAULT_SESSION): Promise<{ success: boolean; error?: string }> {
   const cleanSession = encodeURIComponent(session);
   try {
-    const res = await fetch(`${DEFAULT_WAHA_URL}/api/sessions/${cleanSession}/start`, {
+    const { baseUrl, headers } = await getWahaConnection();
+    const res = await fetch(`${baseUrl}/api/sessions/${cleanSession}/start`, {
       method: "POST",
-      headers: getWahaHeaders(),
+headers,
       signal: AbortSignal.timeout(10000),
     });
 
@@ -445,9 +433,10 @@ export async function startWahaSession(session: string = DEFAULT_SESSION): Promi
 
   // Fallback to POST /api/sessions/start with body { name: session }
   try {
-    const res = await fetch(`${DEFAULT_WAHA_URL}/api/sessions/start`, {
+    const { baseUrl, headers } = await getWahaConnection();
+    const res = await fetch(`${baseUrl}/api/sessions/start`, {
       method: "POST",
-      headers: getWahaHeaders(),
+headers,
       body: JSON.stringify({ name: session }),
       signal: AbortSignal.timeout(10000),
     });
@@ -463,9 +452,10 @@ export async function startWahaSession(session: string = DEFAULT_SESSION): Promi
 export async function restartWahaSession(session: string = DEFAULT_SESSION): Promise<{ success: boolean; error?: string }> {
   const cleanSession = encodeURIComponent(session);
   try {
-    const res = await fetch(`${DEFAULT_WAHA_URL}/api/sessions/${cleanSession}/restart`, {
+    const { baseUrl, headers } = await getWahaConnection();
+    const res = await fetch(`${baseUrl}/api/sessions/${cleanSession}/restart`, {
       method: "POST",
-      headers: getWahaHeaders(),
+headers,
       signal: AbortSignal.timeout(10000),
     });
     if (res.ok) return { success: true };
@@ -482,15 +472,40 @@ export async function restartWahaSession(session: string = DEFAULT_SESSION): Pro
 }
 
 /**
+ * Delete a session from WAHA.
+ * DELETE /api/sessions/{session}
+ */
+export async function deleteWahaSession(
+  session: string
+): Promise<{ success: boolean; error?: string }> {
+  const cleanSession = encodeURIComponent(session.trim());
+  try {
+    const { baseUrl, headers } = await getWahaConnection();
+    const res = await fetch(`${baseUrl}/api/sessions/${cleanSession}`, {
+      method: "DELETE",
+      headers,
+      signal: AbortSignal.timeout(10000),
+    });
+    if (res.ok || res.status === 404) return { success: true };
+    const data = await res.json().catch(() => null);
+    return { success: false, error: data?.message || `HTTP ${res.status}` };
+  } catch (err: any) {
+    console.warn(`[WAHA] deleteWahaSession error: ${err.message}`);
+    return { success: false, error: err.message };
+  }
+}
+
+/**
  * Get Sesi Info
  * GET /api/sessions/{session}
  */
 export async function getWahaSession(session: string = DEFAULT_SESSION): Promise<any | null> {
   const cleanSession = encodeURIComponent(session);
   try {
-    const res = await fetch(`${DEFAULT_WAHA_URL}/api/sessions/${cleanSession}`, {
+    const { baseUrl, headers } = await getWahaConnection();
+    const res = await fetch(`${baseUrl}/api/sessions/${cleanSession}`, {
       method: "GET",
-      headers: getWahaHeaders(),
+headers,
       signal: AbortSignal.timeout(6000),
     });
 
@@ -507,9 +522,10 @@ export async function getWahaSession(session: string = DEFAULT_SESSION): Promise
  */
 export async function getAllWahaSessions(): Promise<any[]> {
   try {
-    const res = await fetch(`${DEFAULT_WAHA_URL}/api/sessions?all=true`, {
+    const { baseUrl, headers } = await getWahaConnection();
+    const res = await fetch(`${baseUrl}/api/sessions?all=true`, {
       method: "GET",
-      headers: getWahaHeaders(),
+headers,
       signal: AbortSignal.timeout(6000),
     });
 
@@ -539,13 +555,10 @@ export function extractWahaMessageId(idVal: any): string {
 export async function sendText(
   chatId: string,
   text: string,
-  session: string = DEFAULT_SESSION,
-  customApiUrl?: string | null,
-  customApiKey?: string | null
+  session: string = DEFAULT_SESSION
 ): Promise<{ success: boolean; messageId?: string; error?: string }> {
   try {
-    const baseUrl = (customApiUrl || DEFAULT_WAHA_URL).replace(/\/+$/, "");
-    const headers = getWahaHeaders(customApiKey ? { "X-Api-Key": customApiKey } : {});
+    const { baseUrl, headers } = await getWahaConnection();
     const formattedChatId = formatChatId(chatId);
     const payload = {
       chatId: formattedChatId,
@@ -608,13 +621,10 @@ export async function sendText(
 export async function sendSeen(
   chatId: string,
   messageId?: string,
-  session: string = DEFAULT_SESSION,
-  customApiUrl?: string | null,
-  customApiKey?: string | null
+  session: string = DEFAULT_SESSION
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const baseUrl = (customApiUrl || DEFAULT_WAHA_URL).replace(/\/+$/, "");
-    const headers = getWahaHeaders(customApiKey ? { "X-Api-Key": customApiKey } : {});
+    const { baseUrl, headers } = await getWahaConnection();
     const formattedChatId = formatChatId(chatId);
     const payload = {
       chatId: formattedChatId,
@@ -644,13 +654,10 @@ export async function sendSeen(
  */
 export async function startTyping(
   chatId: string,
-  session: string = DEFAULT_SESSION,
-  customApiUrl?: string | null,
-  customApiKey?: string | null
+  session: string = DEFAULT_SESSION
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const baseUrl = (customApiUrl || DEFAULT_WAHA_URL).replace(/\/+$/, "");
-    const headers = getWahaHeaders(customApiKey ? { "X-Api-Key": customApiKey } : {});
+    const { baseUrl, headers } = await getWahaConnection();
     const payload = {
       chatId: formatChatId(chatId),
       session,
@@ -677,13 +684,10 @@ export async function startTyping(
  */
 export async function stopTyping(
   chatId: string,
-  session: string = DEFAULT_SESSION,
-  customApiUrl?: string | null,
-  customApiKey?: string | null
+  session: string = DEFAULT_SESSION
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const baseUrl = (customApiUrl || DEFAULT_WAHA_URL).replace(/\/+$/, "");
-    const headers = getWahaHeaders(customApiKey ? { "X-Api-Key": customApiKey } : {});
+    const { baseUrl, headers } = await getWahaConnection();
     const payload = {
       chatId: formatChatId(chatId),
       session,
@@ -745,14 +749,11 @@ export function isWhatsAppLid(num: string | null | undefined): boolean {
  */
 export async function getPhoneNumberFromLid(
   lid: string,
-  session: string = DEFAULT_SESSION,
-  customApiUrl?: string | null,
-  customApiKey?: string | null
+  session: string = DEFAULT_SESSION
 ): Promise<{ phoneNumber?: string; name?: string; pushName?: string; raw?: any } | null> {
-  const baseUrl = (customApiUrl || DEFAULT_WAHA_URL).replace(/\/+$/, "");
   const cleanLid = encodeURIComponent(lid.replace(/[^0-9]/g, ""));
   const cleanSession = encodeURIComponent(session.trim());
-  const headers = getWahaHeaders(customApiKey ? { "X-Api-Key": customApiKey } : {});
+  const { baseUrl, headers } = await getWahaConnection();
 
   // 1. Try GET /api/{session}/lids/{lid}
   try {
@@ -868,13 +869,10 @@ export interface GetWahaGroupsOptions {
  */
 export async function getWahaGroups(
   session: string = DEFAULT_SESSION,
-  customApiUrl?: string | null,
-  customApiKey?: string | null,
   options?: GetWahaGroupsOptions
 ): Promise<{ success: boolean; groups: WahaGroupItem[]; error?: string; rawStatus?: string; total?: number }> {
   try {
-    const baseUrl = (customApiUrl || DEFAULT_WAHA_URL).replace(/\/+$/, "");
-    const headers = getWahaHeaders(customApiKey ? { "X-Api-Key": customApiKey } : {});
+    const { baseUrl, headers } = await getWahaConnection();
     const cleanSession = encodeURIComponent(session || DEFAULT_SESSION);
 
     // Build URL with query parameters

@@ -2,8 +2,6 @@ export type GatewayType = "WAHA";
 
 export interface GatewayConfig {
   gatewayType?: GatewayType;
-  apiUrl?: string | null;
-  apiKey?: string | null;
   sessionId?: string;
   userId?: string;
 }

@@ -158,8 +158,7 @@ export async function executeBotPipeline(
       try {
         const lidInfo = await getPhoneNumberFromLid(
           extractedLid,
-          activeSessionId,
-          sessionRecord.apiUrl
+          activeSessionId
         );
         if (lidInfo?.phoneNumber) {
           extractedPhone = lidInfo.phoneNumber;

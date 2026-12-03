@@ -80,22 +80,22 @@ export class WahaGatewayAdapter implements IGatewayAdapter {
 
   async sendText(to: string, text: string, config: GatewayConfig): Promise<SendResult> {
     const sessionName = config.sessionId || process.env.WAHA_SESSION_NAME || "default";
-    return await wahaSendText(to, text, sessionName, config.apiUrl, config.apiKey);
+    return await wahaSendText(to, text, sessionName);
   }
 
   async sendSeen(to: string, messageId?: string, config?: GatewayConfig): Promise<void> {
     const sessionName = config?.sessionId || process.env.WAHA_SESSION_NAME || "default";
-    await wahaSendSeen(to, messageId, sessionName, config?.apiUrl, config?.apiKey);
+    await wahaSendSeen(to, messageId, sessionName);
   }
 
   async startTyping(to: string, config?: GatewayConfig): Promise<void> {
     const sessionName = config?.sessionId || process.env.WAHA_SESSION_NAME || "default";
-    await wahaStartTyping(to, sessionName, config?.apiUrl, config?.apiKey);
+    await wahaStartTyping(to, sessionName);
   }
 
   async stopTyping(to: string, config?: GatewayConfig): Promise<void> {
     const sessionName = config?.sessionId || process.env.WAHA_SESSION_NAME || "default";
-    await wahaStopTyping(to, sessionName, config?.apiUrl, config?.apiKey);
+    await wahaStopTyping(to, sessionName);
   }
 
   async logout(config: GatewayConfig): Promise<{ success: boolean; error?: string }> {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
 import { executeBotPipeline, InboundMessagePayload } from "@/lib/bot-pipeline";
+import { getPlatformSettings } from "@/lib/platform-settings";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -40,13 +41,13 @@ function verifyWahaHmac(rawRequestBody: string, req: NextRequest, key: string): 
  * Format WAHA: { event: 'message' | 'message.any', payload: { id, from, body, hasMedia, type, fromMe, _data: { notifyName } } }
  *
  * Security:
- * - Request body is authenticated via HMAC-SHA512 when WAHA_WEBHOOK_HMAC_KEY is set;
+ * - Request body is authenticated via HMAC-SHA512 when a webhook HMAC key is configured in platform settings;
  *   with an empty key the webhook is accepted unverified (logged as a warning).
  * - Tenant is resolved ONLY from the (verified) session name; any `userId` in query/body is ignored.
  */
 export async function POST(req: NextRequest) {
   try {
-    const hmacKey = process.env.WAHA_WEBHOOK_HMAC_KEY?.trim();
+    const hmacKey = (await getPlatformSettings()).webhookHmacKey;
 
     // Read the RAW body first; the HMAC is computed over the exact bytes WAHA sent.
     const rawRequestBody = await req.text();
@@ -61,9 +62,9 @@ export async function POST(req: NextRequest) {
       }
     } else {
       // HMAC verification is optional. Without a key anyone who knows the
-      // webhook URL can inject messages; set WAHA_WEBHOOK_HMAC_KEY to enforce.
+      // webhook URL can inject messages; configure the HMAC key in platform settings to enforce.
       console.warn(
-        "[Webhook] WAHA_WEBHOOK_HMAC_KEY kosong: request diterima TANPA verifikasi tanda tangan."
+        "[Webhook] HMAC key webhook kosong: request diterima TANPA verifikasi tanda tangan."
       );
     }
 
