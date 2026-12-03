@@ -11,6 +11,14 @@ export type AdminDecision =
   | { action: "already-admin" }
   | { action: "reject"; reason: string };
 
+/** Promoting also clears any ban: an admin must be able to log in. */
+export function buildPromoteUpdate(existing: ExistingUser | null): {
+  app_metadata: Record<string, unknown>;
+  ban_duration: string;
+} {
+  return { app_metadata: { ...(existing?.app_metadata ?? {}), role: "admin" }, ban_duration: "none" };
+}
+
 export function parseArgs(argv: string[]): { email?: string; password?: string } {
   const get = (flag: string) => {
     const i = argv.indexOf(flag);
@@ -72,9 +80,10 @@ async function main() {
       console.log(`${target} sudah admin.`);
       return;
     case "promote": {
-      const { error } = await admin.auth.admin.updateUserById(decision.userId, {
-        app_metadata: { ...(existing?.app_metadata ?? {}), role: "admin" },
-      });
+      const { error } = await admin.auth.admin.updateUserById(
+        decision.userId,
+        buildPromoteUpdate(existing),
+      );
       if (error) throw new Error(`Gagal menaikkan ke admin: status ${error.status ?? "?"}`);
       console.log(`${target} sekarang admin.`);
       return;

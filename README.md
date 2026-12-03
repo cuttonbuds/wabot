@@ -55,7 +55,9 @@ oleh admin.
 
 1. Deploy kode. Sampai tabel `user_profiles` ada, API user mengembalikan 500, jadi lanjutkan langkah 2
    segera setelah deploy.
-2. `npm run db:migrate-admin` untuk melihat rencana (dry-run, tidak menulis apa pun). Periksa daftar akun
+2. Jalankan migrasi di environment aplikasi yang sudah ter-deploy (mis. console container Easypanel) agar
+   env produksi (WAHA, webhook, HMAC) ikut terbaca dan tersalin ke `platform_settings`.
+   `npm run db:migrate-admin` untuk melihat rencana (dry-run, tidak menulis apa pun). Periksa daftar akun
    yang akan dinonaktifkan dan sesi dengan `api_url` berbeda (perlu scan QR ulang bila diaktifkan).
 3. `npm run db:migrate-admin -- --apply` untuk menerapkan. Script aman dijalankan ulang: hanya kolom
    `platform_settings` yang masih kosong yang diisi, dan profil yang sudah ada tidak diubah.

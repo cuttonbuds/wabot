@@ -47,9 +47,66 @@ describe("planMigration", () => {
   });
 
   it("does not touch users that already have a profile (idempotent)", () => {
-    const p = planMigration(inputs({ profiles: [{ userId: "u2" }, { userId: LC }] }));
+    const p = planMigration(inputs({ profiles: [{ userId: "u2", isActive: true }, { userId: LC, isActive: true }] }));
     expect(p.profilesToCreate).toEqual([]);
     expect(p.usersToBan).toEqual([]);
+  });
+
+  it("plans a ban when the profile exists (inactive) but the user is not banned", () => {
+    const p = planMigration(
+      inputs({ profiles: [{ userId: "u2", isActive: false }, { userId: LC, isActive: true }] }),
+    );
+    expect(p.profilesToCreate).toEqual([]);
+    expect(p.usersToBan).toEqual([{ userId: "u2", email: "budi.santoso@gmail.com", sessionId: "s2" }]);
+  });
+
+  it("does not re-ban users whose ban is still in the future", () => {
+    const now = new Date("2026-12-03T00:00:00Z");
+    const p = planMigration(
+      inputs({
+        now,
+        authUsers: [
+          { id: "u2", email: "b@x.com", app_metadata: {}, banned_until: "2126-01-01T00:00:00Z" },
+        ],
+        profiles: [{ userId: "u2", isActive: false }],
+      }),
+    );
+    expect(p.usersToBan).toEqual([]);
+  });
+
+  it("re-plans a ban when the previous ban has expired", () => {
+    const now = new Date("2026-12-03T00:00:00Z");
+    const p = planMigration(
+      inputs({
+        now,
+        authUsers: [{ id: "u2", email: "b@x.com", app_metadata: {}, banned_until: "2020-01-01T00:00:00Z" }],
+        profiles: [{ userId: "u2", isActive: false }],
+      }),
+    );
+    expect(p.usersToBan.map((u) => u.userId)).toEqual(["u2"]);
+  });
+
+  it("never bans Lampung Cerdas even if its profile is inactive", () => {
+    const p = planMigration(inputs({ profiles: [{ userId: LC, isActive: false }] }));
+    expect(p.usersToBan.map((u) => u.userId)).not.toContain(LC);
+  });
+
+  it("seeds webhook settings from env (NULL-only) and hides the HMAC key", () => {
+    const env = { APP_URL: "https://app.example/", WAHA_WEBHOOK_HMAC_KEY: "hmac-secret" };
+    const p = planMigration(inputs({ env }));
+    expect(p.settingsToSeed.webhookBaseUrl).toBe("https://app.example");
+    expect(p.settingsToSeed.webhookHmacKey).toBe("hmac-secret");
+    expect(formatPlan(p)).not.toContain("hmac-secret");
+    const p2 = planMigration(inputs({ env, currentSettings: { webhookBaseUrl: "https://x", webhookHmacKey: "k" } }));
+    expect(p2.settingsToSeed.webhookBaseUrl).toBeUndefined();
+    expect(p2.settingsToSeed.webhookHmacKey).toBeUndefined();
+  });
+
+  it("prefers WEBHOOK_BASE_URL over APP_URL over NEXT_PUBLIC_APP_URL", () => {
+    const p = planMigration(
+      inputs({ env: { WEBHOOK_BASE_URL: "https://w", APP_URL: "https://a", NEXT_PUBLIC_APP_URL: "https://n" } }),
+    );
+    expect(p.settingsToSeed.webhookBaseUrl).toBe("https://w");
   });
 
   it("seeds settings from Lampung Cerdas with temperature fixed at 0.2", () => {

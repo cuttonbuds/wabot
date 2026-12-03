@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideAdminAction, parseArgs } from "./create-admin";
+import { buildPromoteUpdate, decideAdminAction, parseArgs } from "./create-admin";
 
 const LC = "2dddb6d7-eb94-4056-9fe3-e13dca2f4e71";
 
@@ -36,5 +36,14 @@ describe("decideAdminAction", () => {
   it("rejects promoting the Lampung Cerdas account", () => {
     const d = decideAdminAction({ existing: { id: LC, app_metadata: {} }, password: "longenough" });
     expect(d.action).toBe("reject");
+  });
+});
+
+describe("buildPromoteUpdate", () => {
+  it("sets admin role, keeps other metadata and clears any ban", () => {
+    expect(buildPromoteUpdate({ id: "u2", app_metadata: { foo: 1 } })).toEqual({
+      app_metadata: { foo: 1, role: "admin" },
+      ban_duration: "none",
+    });
   });
 });

@@ -48,6 +48,7 @@ export interface PlanAuthUser {
   id: string;
   email?: string | null;
   app_metadata?: Record<string, unknown> | null;
+  banned_until?: string | null;
 }
 
 export interface PlanSession {
@@ -75,22 +76,27 @@ export interface PlanCurrentSettings {
   aiTemperature?: number | null;
   aiMaxTokens?: number | null;
   defaultSystemPrompt?: string | null;
+  webhookBaseUrl?: string | null;
+  webhookHmacKey?: string | null;
 }
 
 export interface MigrationInputs {
   authUsers: PlanAuthUser[];
-  profiles: { userId: string }[];
+  profiles: { userId: string; isActive: boolean }[];
   sessions: PlanSession[];
   luCerdasAiConfig: PlanAiConfig | null;
   currentSettings: PlanCurrentSettings | null;
   env: Record<string, string | undefined>;
   fallbackUserId?: string;
+  now?: Date;
 }
 
 export type SeedField = keyof PlanCurrentSettings;
 export interface SettingsSeed {
   wahaBaseUrl?: string;
   wahaApiKey?: string;
+  webhookBaseUrl?: string;
+  webhookHmacKey?: string;
   aiProviderBaseUrl?: string;
   aiApiKey?: string;
   aiModelName?: string;
@@ -124,7 +130,8 @@ function localPart(email: string): string {
 
 export function planMigration(input: MigrationInputs): MigrationPlan {
   const fallbackId = input.fallbackUserId ?? DEFAULT_FALLBACK_USER_ID;
-  const existingProfiles = new Set(input.profiles.map((p) => p.userId));
+  const profileById = new Map(input.profiles.map((p) => [p.userId, p]));
+  const now = input.now ?? new Date();
   const sessionByUser = new Map(input.sessions.map((s) => [s.userId, s]));
 
   const profilesToCreate: MigrationPlan["profilesToCreate"] = [];
@@ -141,16 +148,24 @@ export function planMigration(input: MigrationInputs): MigrationPlan {
     }
     nonAdminIds.add(u.id);
     emailById.set(u.id, email);
-    if (existingProfiles.has(u.id)) continue; // never touch: an admin may have changed it
+    const profile = profileById.get(u.id);
+    const isLc = u.id === fallbackId;
 
-    const isActive = u.id === fallbackId;
-    profilesToCreate.push({
-      userId: u.id,
-      email,
-      businessName: localPart(email) || u.id,
-      isActive,
-    });
-    if (!isActive) {
+    // Existing profiles are never rewritten (an admin may have changed them).
+    if (!profile) {
+      profilesToCreate.push({
+        userId: u.id,
+        email,
+        businessName: localPart(email) || u.id,
+        isActive: isLc,
+      });
+    }
+
+    // Ban is planned from actual state, so a partially failed run is fixed by re-running.
+    const shouldBeInactive = !isLc && (!profile || !profile.isActive);
+    const bannedUntil = u.banned_until ? new Date(u.banned_until) : null;
+    const alreadyBanned = bannedUntil !== null && bannedUntil.getTime() > now.getTime();
+    if (shouldBeInactive && !alreadyBanned) {
       usersToBan.push({ userId: u.id, email, sessionId: sessionByUser.get(u.id)?.id ?? null });
     }
   }
@@ -166,6 +181,13 @@ export function planMigration(input: MigrationInputs): MigrationPlan {
   };
   put("wahaBaseUrl", cleanUrl(lcSession?.apiUrl) ?? cleanUrl(input.env.WAHA_BASE_URL));
   put("wahaApiKey", clean(lcSession?.apiKey) ?? clean(input.env.WAHA_API_KEY));
+  put(
+    "webhookBaseUrl",
+    cleanUrl(input.env.WEBHOOK_BASE_URL) ??
+      cleanUrl(input.env.APP_URL) ??
+      cleanUrl(input.env.NEXT_PUBLIC_APP_URL),
+  );
+  put("webhookHmacKey", clean(input.env.WAHA_WEBHOOK_HMAC_KEY));
   put("aiProviderBaseUrl", cleanUrl(ai?.providerBaseUrl));
   put("aiApiKey", clean(ai?.apiKey));
   put("aiModelName", clean(ai?.modelName));
@@ -206,7 +228,7 @@ export function planMigration(input: MigrationInputs): MigrationPlan {
   };
 }
 
-const SECRET_SEED_FIELDS: SeedField[] = ["wahaApiKey", "aiApiKey"];
+const SECRET_SEED_FIELDS: SeedField[] = ["wahaApiKey", "aiApiKey", "webhookHmacKey"];
 
 /** Human-readable plan. Secret values are never printed. */
 export function formatPlan(plan: MigrationPlan): string {
@@ -280,7 +302,9 @@ async function main() {
     }
 
     const profiles =
-      (await readOrNull(() => prisma.userProfile.findMany({ select: { userId: true } }))) ?? [];
+      (await readOrNull(() =>
+        prisma.userProfile.findMany({ select: { userId: true, isActive: true } }),
+      )) ?? [];
     const sessions = await prisma.waSession.findMany({
       select: { id: true, userId: true, apiUrl: true, apiKey: true },
     });
@@ -331,17 +355,29 @@ async function main() {
 
     // Ban + stop WAHA after seeding so stopWahaSession uses the seeded WAHA URL/key.
     const { stopWahaSession } = await import("../src/lib/waha");
+    let failures = 0;
     for (const u of plan.usersToBan) {
       const { error } = await admin.auth.admin.updateUserById(u.userId, {
         ban_duration: BAN_FOREVER,
       });
       if (error) {
-        console.warn(`Gagal menonaktifkan ${u.email || u.userId}: status ${error.status ?? "?"}`);
+        failures++;
+        console.error(`Gagal menonaktifkan ${u.email || u.userId}: status ${error.status ?? "?"}`);
       }
       if (u.sessionId) {
         const res = await stopWahaSession(u.sessionId);
-        if (!res.success) console.warn(`Gagal menghentikan sesi WAHA ${u.sessionId}`);
+        if (!res.success) {
+          failures++;
+          console.error(`Gagal menghentikan sesi WAHA ${u.sessionId}`);
+        }
       }
+    }
+    if (failures > 0) {
+      console.error(
+        `Selesai dengan ${failures} kegagalan. Jalankan ulang --apply untuk mencoba lagi (aman diulang).`,
+      );
+      process.exitCode = 1;
+      return;
     }
     console.log("Admin/user split migration completed.");
   } finally {
