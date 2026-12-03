@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-server";
-import { getPlatformSettings } from "@/lib/platform-settings";
+import { getPlatformSettings, MASK_PREFIX } from "@/lib/platform-settings";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -14,7 +14,8 @@ export async function POST(req: NextRequest) {
     const stored = await getPlatformSettings();
     const candidateUrl = typeof body?.wahaBaseUrl === "string" ? body.wahaBaseUrl.trim() : "";
     const baseUrl = (candidateUrl || stored.wahaBaseUrl).replace(/\/+$/, "");
-    const candidateKey = typeof body?.wahaApiKey === "string" ? body.wahaApiKey.trim() : "";
+    const rawKey = typeof body?.wahaApiKey === "string" ? body.wahaApiKey.trim() : "";
+    const candidateKey = rawKey.startsWith(MASK_PREFIX) ? "" : rawKey;
     const apiKey = candidateKey || stored.wahaApiKey;
 
     if (!/^https?:\/\//i.test(baseUrl)) {
@@ -31,8 +32,16 @@ export async function POST(req: NextRequest) {
       const res = await fetch(`${baseUrl}/api/sessions`, {
         method: "GET",
         headers,
+        redirect: "manual",
         signal: AbortSignal.timeout(5000),
       });
+      if (res.status >= 300 && res.status < 400) {
+        return NextResponse.json({
+          ok: false,
+          status: res.status,
+          error: "Server WAHA mengalihkan permintaan (redirect). Periksa URL server.",
+        });
+      }
       if (res.ok) return NextResponse.json({ ok: true, status: res.status });
       return NextResponse.json({
         ok: false,

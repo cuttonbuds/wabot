@@ -17,7 +17,7 @@ const { requireAdminMock, getMock, prismaMock, wahaMock, adminClient } = vi.hois
 }));
 
 vi.mock("@/lib/auth-server", () => ({ requireAdmin: requireAdminMock }));
-vi.mock("@/lib/platform-settings", () => ({ getPlatformSettings: getMock }));
+vi.mock("@/lib/platform-settings", () => ({ getPlatformSettings: getMock, MASK_PREFIX: "••••" }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/waha", () => wahaMock);
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => adminClient }));
@@ -86,6 +86,14 @@ describe("POST /api/admin/server/test", () => {
     expect(body.error).not.toContain("10.0.0.1");
   });
 
+  it("kandidat ter-mask dianggap kosong; redirect dianggap gagal", async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 302 });
+    const body = await (await serverTest(req({ wahaApiKey: "••••9999" }))).json();
+    expect(fetchMock.mock.calls[0][1].headers["X-Api-Key"]).toBe("stored-waha-key");
+    expect(fetchMock.mock.calls[0][1].redirect).toBe("manual");
+    expect(body.ok).toBe(false);
+  });
+
   it("menolak URL non-http", async () => {
     expect((await serverTest(req({ wahaBaseUrl: "ftp://x" }))).status).toBe(400);
   });
@@ -147,6 +155,28 @@ describe("POST /api/admin/ai/test", () => {
     expect(body.ok).toBe(true);
     expect(fetchMock.mock.calls[1][0]).toBe("https://api.openai.com/v1/chat/completions");
     expect(JSON.parse(fetchMock.mock.calls[1][1].body).model).toBe("m-x");
+  });
+
+  it("error provider yang memuat key tidak diteruskan ke browser", async () => {
+    fetchMock
+      .mockResolvedValueOnce({ ok: false, status: 404 })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        text: async () => "Incorrect API key provided: cand-sk-123456",
+        json: async () => ({ error: { message: "Incorrect API key provided: cand-sk-123456" } }),
+      });
+    const res = await aiTest(req({ aiApiKey: "cand-sk-123456" }));
+    const text = JSON.stringify(await res.json());
+    expect(text).not.toContain("cand-sk-123456");
+    expect(text).toContain("HTTP 401");
+  });
+
+  it("kandidat ter-mask dianggap kosong (pakai key tersimpan)", async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: [] }) });
+    await aiTest(req({ aiApiKey: "••••1234" }));
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer stored-ai-key");
+    expect(fetchMock.mock.calls[0][1].redirect).toBe("manual");
   });
 
   it("400 bila tidak ada key sama sekali", async () => {

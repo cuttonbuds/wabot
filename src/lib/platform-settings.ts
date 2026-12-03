@@ -68,6 +68,8 @@ export function resolvePlatformSettings(
   };
 }
 
+export const MASK_PREFIX = "••••";
+
 export function maskSecret(value: string | null): string | null {
   if (value === null) return null;
   if (value.length <= 4) return "••••";
@@ -82,6 +84,8 @@ export function applySecretUpdate(
   if (incoming === undefined) return current;
   if (incoming === null) return null;
   const t = incoming.trim();
+  // A masked value echoed back from the UI (e.g. "••••1234") is never a real new secret.
+  if (t.startsWith(MASK_PREFIX)) return current;
   return t ? t : current;
 }
 

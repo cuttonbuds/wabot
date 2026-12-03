@@ -61,6 +61,7 @@ describe("maskSecret", () => {
 describe("applySecretUpdate", () => {
   it("undefined → tetap", () => expect(applySecretUpdate("old", undefined)).toBe("old"));
   it("string kosong → tetap", () => expect(applySecretUpdate("old", "  ")).toBe("old"));
+  it("nilai ter-mask → tetap", () => expect(applySecretUpdate("old", "••••1234")).toBe("old"));
   it("null → dihapus", () => expect(applySecretUpdate("old", null)).toBeNull());
   it("nilai baru → diganti (trim)", () => expect(applySecretUpdate("old", " new ")).toBe("new"));
 });

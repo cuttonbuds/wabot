@@ -83,6 +83,11 @@ describe("admin settings route", () => {
     expect(updateMock).toHaveBeenCalledWith({ aiApiKey: "", aiModelName: "gpt-4.1-mini" });
   });
 
+  it("PUT meneruskan nilai ter-mask apa adanya agar applySecretUpdate menahannya", async () => {
+    await PUT(jsonReq({ aiApiKey: "••••1234" }));
+    expect(updateMock).toHaveBeenCalledWith({ aiApiKey: "••••1234" });
+  });
+
   it("PUT response ter-mask", async () => {
     const res = await PUT(jsonReq({ aiModelName: "m" }));
     const body = await res.json();

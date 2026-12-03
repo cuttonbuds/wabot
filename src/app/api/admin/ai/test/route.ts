@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-server";
-import { getPlatformSettings } from "@/lib/platform-settings";
+import { getPlatformSettings, MASK_PREFIX } from "@/lib/platform-settings";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -8,7 +8,9 @@ export const revalidate = 0;
 const TIMEOUT_MS = 10_000;
 
 function pick(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
+  if (typeof value !== "string") return "";
+  const t = value.trim();
+  return t.startsWith(MASK_PREFIX) ? "" : t;
 }
 
 export async function POST(req: NextRequest) {
@@ -45,6 +47,7 @@ export async function POST(req: NextRequest) {
       const modelsRes = await fetch(`${baseUrl}/models`, {
         method: "GET",
         headers: authHeaders,
+        redirect: "manual",
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (modelsRes.ok) {
@@ -73,6 +76,7 @@ export async function POST(req: NextRequest) {
       const chatRes = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",
         headers: authHeaders,
+        redirect: "manual",
         body: JSON.stringify({
           model: modelName,
           messages: [{ role: "user", content: "ping" }],
@@ -86,11 +90,12 @@ export async function POST(req: NextRequest) {
           message: "Koneksi berhasil terhubung ke LLM Provider!",
         });
       }
-      const errData = await chatRes.json().catch(() => ({}));
+      // Never forward upstream text: providers may echo the submitted key.
+      const upstream = await chatRes.text().catch(() => "");
+      console.warn(`[admin-ai-test] chat probe HTTP ${chatRes.status}:`, upstream.slice(0, 500));
       return NextResponse.json({
         ok: false,
-        error:
-          errData?.error?.message || `Provider mengembalikan status error ${chatRes.status}.`,
+        error: `Provider menolak permintaan (HTTP ${chatRes.status}).`,
       });
     } catch (err: any) {
       console.warn("[admin-ai-test] chat probe failed:", err?.message);
