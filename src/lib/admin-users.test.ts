@@ -14,7 +14,7 @@ const { admin, prismaMock, wahaMock, ensureMock } = vi.hoisted(() => {
   };
   const prismaMock = {
     waSession: { findUnique: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
-    userProfile: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
+    userProfile: { findMany: vi.fn(), findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
     contact: { deleteMany: vi.fn() },
     followUpRule: { deleteMany: vi.fn() },
     knowledgeDocument: { deleteMany: vi.fn() },
@@ -91,6 +91,15 @@ describe("createTenantUser", () => {
     admin.auth.admin.createUser.mockResolvedValue({ data: { user: null }, error: { message: "User already registered" } });
     await expect(createTenantUser({ email: "a@b.id", password: "rahasia123", businessName: "X" })).rejects.toMatchObject({ status: 409 });
   });
+  it("init diam-diam gagal (profil/sesi tidak ada) -> 500, user auth dihapus", async () => {
+    prismaMock.userProfile.findUnique.mockResolvedValue(null);
+    await expect(createTenantUser({ email: "a@b.id", password: "rahasia123", businessName: "X" })).rejects.toMatchObject({ status: 500 });
+    expect(admin.auth.admin.deleteUser).toHaveBeenCalledWith("new1");
+  });
+  it("kode error email_exists -> 409", async () => {
+    admin.auth.admin.createUser.mockResolvedValue({ data: { user: null }, error: { message: "x", code: "email_exists" } });
+    await expect(createTenantUser({ email: "a@b.id", password: "rahasia123", businessName: "X" })).rejects.toMatchObject({ status: 409 });
+  });
   it("inisialisasi gagal -> user auth dihapus dan error dilempar ulang", async () => {
     ensureMock.mockRejectedValue(new Error("db down"));
     await expect(createTenantUser({ email: "a@b.id", password: "rahasia123", businessName: "X" })).rejects.toThrow("db down");
@@ -102,8 +111,20 @@ describe("setTenantActive", () => {
   it("nonaktifkan: ban, profil false, sesi WAHA dihentikan", async () => {
     await setTenantActive("u1", false);
     expect(admin.auth.admin.updateUserById).toHaveBeenCalledWith("u1", { ban_duration: "876000h" });
-    expect(prismaMock.userProfile.update).toHaveBeenCalledWith(expect.objectContaining({ data: { isActive: false } }));
+    expect(prismaMock.userProfile.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: "u1" }, update: { isActive: false }, create: { userId: "u1", businessName: "budi", isActive: false } })
+    );
     expect(wahaMock.stopWahaSession).toHaveBeenCalledWith("usr_u1");
+  });
+  it("user tanpa profil tetap bisa dinonaktifkan (upsert)", async () => {
+    prismaMock.userProfile.findUnique.mockResolvedValue(null);
+    await setTenantActive("u1", false);
+    expect(prismaMock.userProfile.upsert).toHaveBeenCalled();
+    expect(wahaMock.stopWahaSession).toHaveBeenCalledWith("usr_u1");
+  });
+  it("error Supabase tidak membocorkan pesan mentah", async () => {
+    admin.auth.admin.updateUserById.mockResolvedValue({ data: null, error: { message: "secret internal" } });
+    await expect(setTenantActive("u1", true)).rejects.toMatchObject({ status: 500, message: "Gagal memproses akun di Supabase." });
   });
   it("aktifkan: unban", async () => {
     await setTenantActive("u1", true);
@@ -132,7 +153,11 @@ describe("resetTenantPassword / updateTenantBusinessName", () => {
   });
   it("businessName diperbarui (trim), kosong ditolak", async () => {
     await updateTenantBusinessName("u1", "  Toko Baru ");
-    expect(prismaMock.userProfile.update).toHaveBeenCalledWith({ where: { userId: "u1" }, data: { businessName: "Toko Baru" } });
+    expect(prismaMock.userProfile.upsert).toHaveBeenCalledWith({
+      where: { userId: "u1" },
+      update: { businessName: "Toko Baru" },
+      create: { userId: "u1", businessName: "Toko Baru" },
+    });
     await expect(updateTenantBusinessName("u1", " ")).rejects.toMatchObject({ status: 400 });
   });
 });

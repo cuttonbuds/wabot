@@ -37,6 +37,11 @@ function fallbackBusinessName(email: string) {
   return email.split("@")[0] || "Bisnis";
 }
 
+function supabaseFailure(error: { message: string }): AdminUserError {
+  console.error("[admin-users] Supabase error:", error.message);
+  return new AdminUserError(500, "Gagal memproses akun di Supabase.");
+}
+
 /** Loads the auth user; 404 if missing, 400 if it is an admin. */
 async function loadTenantAuthUser(userId: string): Promise<User> {
   const client = createAdminClient();
@@ -53,7 +58,7 @@ async function loadTenantAuthUser(userId: string): Promise<User> {
 export async function listTenantUsers(): Promise<AdminUserRow[]> {
   const client = createAdminClient();
   const { data, error } = await client.auth.admin.listUsers({ perPage: 1000 });
-  if (error) throw new AdminUserError(500, error.message);
+  if (error) throw supabaseFailure(error);
 
   const tenants = (data?.users ?? []).filter((u) => !isAdmin(u));
   const [profiles, sessions] = await Promise.all([
@@ -97,11 +102,12 @@ export async function createTenantUser(input: {
     email_confirm: true,
   });
   if (error || !data?.user) {
+    const code = (error as { code?: string } | null)?.code;
     const msg = error?.message ?? "Gagal membuat user.";
-    if (/already|registered|exists/i.test(msg)) {
+    if (code === "email_exists" || code === "user_already_exists" || /already|registered|exists/i.test(msg)) {
       throw new AdminUserError(409, "Email sudah terdaftar.");
     }
-    throw new AdminUserError(500, msg);
+    throw supabaseFailure({ message: msg });
   }
   const created = data.user;
 
@@ -117,16 +123,25 @@ export async function createTenantUser(input: {
     throw err;
   }
 
+  // ensureUserInitialized swallows its own errors, so verify the records exist.
   const [profile, session] = await Promise.all([
     prisma.userProfile.findUnique({ where: { userId: created.id } }),
     prisma.waSession.findUnique({ where: { userId: created.id } }),
   ]);
+  if (!profile || !session) {
+    try {
+      await client.auth.admin.deleteUser(created.id);
+    } catch (cleanupErr) {
+      console.warn("[admin-users] gagal membersihkan user setengah jadi:", cleanupErr);
+    }
+    throw new AdminUserError(500, "Gagal menyiapkan akun. Coba lagi.");
+  }
   return {
     id: created.id,
     email,
-    businessName: profile?.businessName ?? businessName,
-    isActive: profile?.isActive ?? true,
-    waStatus: session?.status ?? null,
+    businessName: profile.businessName,
+    isActive: profile.isActive,
+    waStatus: session.status,
     createdAt: created.created_at,
   };
 }
@@ -135,24 +150,32 @@ export async function updateTenantBusinessName(userId: string, businessName: str
   await loadTenantAuthUser(userId);
   const name = (businessName ?? "").trim();
   if (!name) throw new AdminUserError(400, "Nama bisnis wajib diisi.");
-  await prisma.userProfile.update({ where: { userId }, data: { businessName: name } });
+  await prisma.userProfile.upsert({
+    where: { userId },
+    update: { businessName: name },
+    create: { userId, businessName: name },
+  });
 }
 
 export async function resetTenantPassword(userId: string, password: string): Promise<void> {
   await loadTenantAuthUser(userId);
   assertPassword(password);
   const { error } = await createAdminClient().auth.admin.updateUserById(userId, { password });
-  if (error) throw new AdminUserError(500, error.message);
+  if (error) throw supabaseFailure(error);
 }
 
 export async function setTenantActive(userId: string, isActive: boolean): Promise<void> {
-  await loadTenantAuthUser(userId);
+  const user = await loadTenantAuthUser(userId);
   const { error } = await createAdminClient().auth.admin.updateUserById(userId, {
     ban_duration: isActive ? "none" : BAN_FOREVER,
   });
-  if (error) throw new AdminUserError(500, error.message);
+  if (error) throw supabaseFailure(error);
 
-  await prisma.userProfile.update({ where: { userId }, data: { isActive } });
+  await prisma.userProfile.upsert({
+    where: { userId },
+    update: { isActive },
+    create: { userId, businessName: fallbackBusinessName(user.email ?? ""), isActive },
+  });
 
   if (!isActive) {
     const session = await prisma.waSession.findUnique({ where: { userId } });
@@ -191,5 +214,5 @@ export async function deleteTenantUser(userId: string, confirmEmail: string): Pr
   ]);
 
   const { error } = await createAdminClient().auth.admin.deleteUser(userId);
-  if (error) throw new AdminUserError(500, error.message);
+  if (error) throw supabaseFailure(error);
 }

@@ -9,8 +9,8 @@ function toErrorResponse(error: unknown) {
   if (error instanceof AdminUserError) {
     return NextResponse.json({ error: error.message }, { status: error.status });
   }
-  const message = error instanceof Error ? error.message : "Terjadi kesalahan.";
-  return NextResponse.json({ error: message }, { status: 500 });
+  console.error("[admin-users] unexpected error:", error);
+  return NextResponse.json({ error: "Terjadi kesalahan pada server." }, { status: 500 });
 }
 
 export async function GET() {
