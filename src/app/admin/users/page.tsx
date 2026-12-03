@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Plus, KeyRound, Ban, CheckCircle2, Trash2, RefreshCw, X } from "lucide-react";
-import { STATUS_STYLE } from "@/components/Sidebar";
+import { STATUS_STYLE } from "@/components/wa-status";
 import {
   CARD_CLASS,
   Feedback,

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { usePolling } from "@/hooks/usePolling";
+import { STATUS_STYLE } from "@/components/wa-status";
 import {
   BarChart3,
   MessageSquare,
@@ -35,13 +36,6 @@ const NAV_ITEMS = [
   { href: "/simulator", label: "Simulator", icon: PlayCircle },
   { href: "/gateway", label: "WhatsApp Gateway", icon: QrCode },
 ];
-
-export const STATUS_STYLE: Record<string, { dot: string; label: string }> = {
-  CONNECTED: { dot: "bg-emerald-500", label: "WhatsApp terhubung" },
-  SCAN_QR: { dot: "bg-amber-500", label: "Perlu scan QR" },
-  STARTING: { dot: "bg-amber-500", label: "Sesi sedang dimulai" },
-  DISCONNECTED: { dot: "bg-rose-500", label: "WhatsApp terputus" },
-};
 
 export default function Sidebar({ isMobileOpen = false, onClose, businessName }: SidebarProps) {
   const pathname = usePathname();
