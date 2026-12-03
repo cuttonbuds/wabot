@@ -160,7 +160,9 @@ export default function AdminWebhookPage() {
             placeholder="https://contoh.com"
           />
           <p className="text-[11.5px] text-[#999999] mt-1">
-            Kosongkan untuk memakai variabel lingkungan atau host dari request.
+            Menampilkan nilai yang sedang berlaku (dari pengaturan ini, atau dari env bila belum
+            diatur). Menyimpan akan menetapkan nilai ini; kosongkan lalu simpan untuk kembali ke env
+            (WEBHOOK_BASE_URL / APP_URL) atau host dari request.
           </p>
         </div>
         <div>

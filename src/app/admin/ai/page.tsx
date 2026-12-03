@@ -156,6 +156,10 @@ export default function AdminAiPage() {
             className={INPUT_CLASS}
             placeholder="https://api.openai.com/v1"
           />
+          <p className="text-[11.5px] text-[#999999] mt-1">
+            Base URL dan model menampilkan nilai yang sedang berlaku. Kosongkan lalu simpan untuk
+            kembali ke default (OpenAI, gpt-4o-mini).
+          </p>
         </div>
         <div>
           <label className={LABEL_CLASS}>API key</label>
@@ -219,7 +223,8 @@ export default function AdminAiPage() {
             Prompt default untuk bisnis baru
           </label>
           <p className="text-[12px] text-[#666666] mt-0.5">
-            Dipakai sebagai persona awal saat akun bisnis baru dibuat.
+            Dipakai sebagai persona awal saat akun bisnis baru dibuat. Kosongkan lalu simpan untuk
+            kembali ke prompt bawaan.
           </p>
         </div>
         <textarea

@@ -142,6 +142,11 @@ export default function AdminServerPage() {
             className={INPUT_CLASS}
             placeholder="http://localhost:3000"
           />
+          <p className="text-[11.5px] text-[#999999] mt-1">
+            Menampilkan nilai yang sedang berlaku (dari pengaturan ini, atau dari env bila belum
+            diatur). Menyimpan akan menetapkan nilai ini; kosongkan lalu simpan untuk kembali ke env
+            WAHA_BASE_URL atau default.
+          </p>
         </div>
         <div>
           <label className={LABEL_CLASS}>API key WAHA</label>
