@@ -156,3 +156,20 @@ model BroadcastLog {
   @@map("broadcast_logs")
 }
 
+
+model PlatformSetting {
+  id                  String   @id @default("global")
+  wahaBaseUrl         String?  @map("waha_base_url")
+  wahaApiKey          String?  @map("waha_api_key")
+  webhookBaseUrl      String?  @map("webhook_base_url")
+  webhookHmacKey      String?  @map("webhook_hmac_key")
+  aiProviderBaseUrl   String?  @map("ai_provider_base_url")
+  aiApiKey            String?  @map("ai_api_key")
+  aiModelName         String?  @map("ai_model_name")
+  aiTemperature       Float?   @map("ai_temperature")
+  aiMaxTokens         Int?     @map("ai_max_tokens")
+  defaultSystemPrompt String?  @map("default_system_prompt")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_settings")
+}
