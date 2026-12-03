@@ -179,3 +179,30 @@ CREATE TABLE IF NOT EXISTS broadcast_logs (
 
 CREATE INDEX IF NOT EXISTS idx_broadcast_logs_campaign_id ON broadcast_logs(campaign_id);
 
+
+-- ----------------------------------------------------------------
+-- 10. Pemisahan Admin / User: Pengaturan Platform & Profil Pengguna
+-- (identik dengan DDL di scripts/migrate-admin-split.ts)
+-- ----------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS platform_settings (
+    id TEXT PRIMARY KEY DEFAULT 'global',
+    waha_base_url TEXT,
+    waha_api_key TEXT,
+    webhook_base_url TEXT,
+    webhook_hmac_key TEXT,
+    ai_provider_base_url TEXT,
+    ai_api_key TEXT,
+    ai_model_name TEXT,
+    ai_temperature DOUBLE PRECISION,
+    ai_max_tokens INTEGER,
+    default_system_prompt TEXT,
+    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS user_profiles (
+    user_id TEXT PRIMARY KEY,
+    business_name TEXT NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
