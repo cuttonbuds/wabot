@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import "./globals.css";
-import AppLayoutWrapper from "@/components/AppLayoutWrapper";
 import {
   readPublicEnvFromProcess,
   serializePublicEnvScript,
@@ -37,7 +36,7 @@ export default async function RootLayout({
         />
       </head>
       <body className="min-h-full bg-[#f6f6f7] text-[#1b1b20]">
-        <AppLayoutWrapper>{children}</AppLayoutWrapper>
+        {children}
       </body>
     </html>
   );

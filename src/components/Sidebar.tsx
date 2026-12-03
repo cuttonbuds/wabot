@@ -22,6 +22,7 @@ import {
 interface SidebarProps {
   isMobileOpen?: boolean;
   onClose?: () => void;
+  businessName: string;
 }
 
 const NAV_ITEMS = [
@@ -30,9 +31,9 @@ const NAV_ITEMS = [
   { href: "/contacts", label: "Leads CRM", icon: Users },
   { href: "/broadcast", label: "Broadcast Grup", icon: Megaphone },
   { href: "/automation", label: "Auto Follow-Up", icon: Zap },
-  { href: "/ai-settings", label: "AI & Knowledge", icon: Sparkles },
+  { href: "/ai-settings", label: "AI Knowledge", icon: Sparkles },
   { href: "/simulator", label: "Simulator", icon: PlayCircle },
-  { href: "/gateway", label: "WA Gateway", icon: QrCode },
+  { href: "/gateway", label: "WhatsApp Gateway", icon: QrCode },
 ];
 
 const STATUS_STYLE: Record<string, { dot: string; label: string }> = {
@@ -42,7 +43,7 @@ const STATUS_STYLE: Record<string, { dot: string; label: string }> = {
   DISCONNECTED: { dot: "bg-rose-500", label: "WhatsApp terputus" },
 };
 
-export default function Sidebar({ isMobileOpen = false, onClose }: SidebarProps) {
+export default function Sidebar({ isMobileOpen = false, onClose, businessName }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
@@ -171,9 +172,9 @@ export default function Sidebar({ isMobileOpen = false, onClose }: SidebarProps)
           <div className="flex items-center justify-between gap-2 px-2">
             <div className="min-w-0">
               <div className="text-[12px] font-semibold text-[#1b1b20] truncate">
-                {userEmail || "Admin"}
+                {userEmail || "Akun"}
               </div>
-              <div className="text-[10.5px] text-[#999999]">Staff Lampung Cerdas</div>
+              <div className="text-[10.5px] text-[#999999] truncate">{businessName}</div>
             </div>
             <button
               onClick={handleLogout}

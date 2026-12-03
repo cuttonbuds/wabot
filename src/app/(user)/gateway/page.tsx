@@ -23,8 +23,6 @@ import {
   AlertTriangle,
   Loader2,
   UserCheck,
-  Key,
-  CheckCircle,
 } from "lucide-react";
 
 export default function GatewayPage() {
@@ -36,12 +34,8 @@ export default function GatewayPage() {
   const [copied, setCopied] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
-  const [configSaveSuccess, setConfigSaveSuccess] = useState(false);
   const [wahaOnline, setWahaOnline] = useState<boolean | null>(null);
 
-  // WAHA Provider Settings State
-  const [apiUrl, setApiUrl] = useState<string>("");
-  const [apiKey, setApiKey] = useState<string>("");
   const [formInitialized, setFormInitialized] = useState(false);
 
   // QR Code state
@@ -72,8 +66,6 @@ export default function GatewayPage() {
 
         // Sync form state ONLY on first initial load
         if (!formInitialized) {
-          setApiUrl(data.session?.apiUrl || "");
-          setApiKey(data.session?.apiKey || "");
           setSessionName(data.session?.sessionName || "");
           setFormInitialized(true);
         }
@@ -139,39 +131,6 @@ export default function GatewayPage() {
       }
     } catch (e) {
       console.error(e);
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  // Save WAHA Gateway Configuration
-  const handleSaveGatewayConfig = async () => {
-    setActionLoading(true);
-    try {
-      const res = await fetch("/api/waha/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "update_gateway_config",
-          gatewayType: "WAHA",
-          apiUrl: apiUrl.trim() || null,
-          apiKey: apiKey.trim() || null,
-          sessionName: sessionName.trim() || undefined,
-        }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setSession(data.session);
-        setConfigSaveSuccess(true);
-        setTimeout(() => setConfigSaveSuccess(false), 2500);
-        await fetchSession(true);
-      } else {
-        const data = await res.json();
-        alert(data.error || "Gagal menyimpan konfigurasi WAHA.");
-      }
-    } catch (err: any) {
-      alert(err.message || "Gagal menghubungi server.");
     } finally {
       setActionLoading(false);
     }
@@ -321,76 +280,6 @@ export default function GatewayPage() {
           >
             <RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${actionLoading ? "animate-spin text-[#0066ff]" : ""}`} />
             <span>Segarkan Status</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ======================================================== */}
-      {/* KONFIGURASI SERVER WAHA                                  */}
-      {/* ======================================================== */}
-      <div className="bg-white border border-[#e8e8eb] rounded-[20px] p-5 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#e8e8eb] pb-3">
-          <div>
-            <span className="font-bold text-[15px] text-[#1b1b20] block">
-              Konfigurasi Endpoint WAHA (WhatsApp HTTP API)
-            </span>
-            <span className="text-[12px] text-[#666]">
-              Sesuaikan URL server WAHA dan API Key jika menggunakan instance custom.
-            </span>
-          </div>
-          {configSaveSuccess && (
-            <span className="text-emerald-700 font-bold text-[11.5px] flex items-center gap-1 animate-fade-in bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
-              <CheckCircle className="w-3.5 h-3.5" /> Konfigurasi WAHA Berhasil Disimpan!
-            </span>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="text-[12px] font-semibold text-[#444] block mb-1">
-              Base URL Server WAHA
-            </label>
-            <input
-              type="text"
-              value={apiUrl}
-              onChange={(e) => setApiUrl(e.target.value)}
-              placeholder="http://localhost:3000 (atau URL WAHA Anda)"
-              className="w-full px-3 py-1.5 bg-[#f9f9fa] border border-[#e8e8eb] rounded-[8px] text-[12.5px] font-mono focus:outline-none focus:border-[#0066ff]"
-            />
-            <span className="text-[10.5px] text-[#888] mt-0.5 block">
-              Kosongkan untuk menggunakan default lokal dari .env (<code>WAHA_BASE_URL</code>).
-            </span>
-          </div>
-
-          <div>
-            <label className="text-[12px] font-semibold text-[#444] block mb-1">
-              API Key WAHA (Opsional)
-            </label>
-            <div className="relative">
-              <Key className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                type="password"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder="X-Api-Key jika diatur di WAHA"
-                className="w-full pl-8 pr-3 py-1.5 bg-[#f9f9fa] border border-[#e8e8eb] rounded-[8px] text-[12.5px] font-mono focus:outline-none focus:border-[#0066ff]"
-              />
-            </div>
-            <span className="text-[10.5px] text-[#888] mt-0.5 block">
-              Dikirim via header <code>X-Api-Key</code> saat melakukan request ke WAHA.
-            </span>
-          </div>
-        </div>
-
-        <div className="flex justify-end pt-1">
-          <button
-            type="button"
-            onClick={handleSaveGatewayConfig}
-            disabled={actionLoading}
-            className="btn-primary !py-2 !px-4 !text-[12.5px] shadow-sm flex items-center gap-2"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>Simpan Konfigurasi WAHA</span>
           </button>
         </div>
       </div>

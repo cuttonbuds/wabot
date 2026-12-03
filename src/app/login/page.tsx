@@ -19,9 +19,8 @@ export default function LoginPage() {
   const router = useRouter();
   const supabase = createClient();
 
-  const [isLoginTab, setIsLoginTab] = useState(true);
-  const [email, setEmail] = useState("admin@wabot.id");
-  const [password, setPassword] = useState("1234567890");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -50,40 +49,22 @@ export default function LoginPage() {
     }
 
     try {
-      if (isLoginTab) {
-        // Sign In
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
 
-        if (error) {
-          setErrorMessage(
-            error.message === "Invalid login credentials"
-              ? "Email atau kata sandi tidak cocok. Silakan periksa kembali."
-              : error.message
-          );
-        } else if (data.user) {
-          setSuccessMessage("Login berhasil! Mengalihkan ke Dashboard...");
-          setTimeout(() => {
-            window.location.href = "/";
-          }, 400);
-        }
-      } else {
-        // Sign Up
-        const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-        });
-
-        if (error) {
-          setErrorMessage(error.message);
-        } else {
-          setSuccessMessage(
-            "Registrasi berhasil! Jika verifikasi email aktif, silakan cek inbox Anda, atau coba masuk sekarang."
-          );
-          setIsLoginTab(true);
-        }
+      if (error) {
+        setErrorMessage(
+          error.message === "Invalid login credentials"
+            ? "Email atau kata sandi tidak cocok. Silakan periksa kembali."
+            : error.message
+        );
+      } else if (data.user) {
+        setSuccessMessage("Login berhasil! Mengalihkan ke Dashboard...");
+        // The proxy sends admins on to /admin.
+        router.push("/");
+        router.refresh();
       }
     } catch (err: any) {
       setErrorMessage(err.message || "Terjadi kesalahan autentikasi.");
@@ -130,38 +111,6 @@ export default function LoginPage() {
 
         {/* Auth Card */}
         <div className="bg-white border border-[#e8e8eb] rounded-[20px] sm:rounded-[24px] p-4 sm:p-8 shadow-xs space-y-4 sm:space-y-5">
-          {/* Tab Switcher */}
-          <div className="flex bg-[#f6f6f7] p-1 rounded-[12px] border border-[#e8e8eb]">
-            <button
-              type="button"
-              onClick={() => {
-                setIsLoginTab(true);
-                setErrorMessage(null);
-                setSuccessMessage(null);
-              }}
-              className={`flex-1 py-2 text-[13px] font-bold rounded-[10px] transition-all ${isLoginTab
-                ? "bg-white text-[#0066ff] shadow-xs"
-                : "text-[#666666] hover:text-[#1b1b20]"
-                }`}
-            >
-              Masuk Akun
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsLoginTab(false);
-                setErrorMessage(null);
-                setSuccessMessage(null);
-              }}
-              className={`flex-1 py-2 text-[13px] font-bold rounded-[10px] transition-all ${!isLoginTab
-                ? "bg-white text-[#0066ff] shadow-xs"
-                : "text-[#666666] hover:text-[#1b1b20]"
-                }`}
-            >
-              Daftar Baru
-            </button>
-          </div>
-
           {/* Alerts */}
           {errorMessage && (
             <div className="p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-rose-800 text-[12.5px] flex items-start gap-2">
@@ -187,7 +136,7 @@ export default function LoginPage() {
                 <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#666666]" />
                 <input
                   type="email"
-                  placeholder="admin@wabot.id"
+                  placeholder="nama@bisnis.com"
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full pl-10 pr-3.5 py-2.5 bg-[#f6f6f7] border border-[#e8e8eb] rounded-[12px] focus:outline-none focus:border-[#0066ff] text-[13px]"
                   required
@@ -216,10 +165,14 @@ export default function LoginPage() {
               disabled={loading}
               className="btn-primary w-full !py-2.5 !rounded-[12px] !text-[14px] shadow-sm mt-2"
             >
-              <span>{loading ? "Memproses..." : isLoginTab ? "Masuk ke Dashboard" : "Buat Akun Baru"}</span>
+              <span>{loading ? "Memproses..." : "Masuk ke Dashboard"}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
+
+          <p className="text-center text-[12.5px] text-[#666666]">
+            Belum punya akun? Akun dibuat oleh admin.
+          </p>
         </div>
 
         {/* Footer */}
