@@ -208,7 +208,13 @@ describe("POST /api/admin/webhook/sync", () => {
 
     const body = await (await webhookSync(req())).json();
     expect(wahaMock.syncWahaWebhookConfig).toHaveBeenCalledTimes(2);
-    expect(wahaMock.syncWahaWebhookConfig).toHaveBeenNthCalledWith(1, "s-active", "http://app/hook?session=s-active");
+    expect(wahaMock.syncWahaWebhookConfig).toHaveBeenNthCalledWith(
+      1,
+      "s-active",
+      "http://app/hook?session=s-active",
+      undefined,
+      { force: true },
+    );
     expect(body.results).toEqual([
       { session: "s-active", ownerBusinessName: "A", updated: true },
       { session: "s-noprofile", ownerBusinessName: null, updated: false, error: "Session not found in WAHA" },

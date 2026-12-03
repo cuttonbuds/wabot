@@ -30,7 +30,11 @@ export async function POST(req: NextRequest) {
       if (profile && profile.isActive === false) continue; // no profile = active
       const ownerBusinessName = profile?.businessName ?? null;
       try {
-        const res = await syncWahaWebhookConfig(s.id, await buildWebhookUrl(s.id, req));
+        // force: the admin explicitly asked to push the current config (e.g. a
+        // new HMAC key, which WAHA may not expose on GET for comparison).
+        const res = await syncWahaWebhookConfig(s.id, await buildWebhookUrl(s.id, req), undefined, {
+          force: true,
+        });
         results.push({
           session: s.id,
           ownerBusinessName,

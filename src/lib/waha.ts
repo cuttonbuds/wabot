@@ -294,13 +294,16 @@ headers,
 
 /**
  * Makes sure the webhook (URL + HMAC key) registered on a WAHA session matches
- * this app's env. Only issues a PUT when something differs.
+ * this app's env. Only issues a PUT when something differs, unless
+ * `options.force` is set (admin "Sinkronkan": WAHA may not return the stored
+ * HMAC key on GET, so a changed key cannot be detected and must be pushed).
  * Returns whether a PUT was performed (which restarts the session in WAHA).
  */
 export async function syncWahaWebhookConfig(
   session: string,
   webhookUrl: string,
-  sessionInfo?: any
+  sessionInfo?: any,
+  options?: { force?: boolean }
 ): Promise<{ updated: boolean; error?: string }> {
   const cleanSession = session.trim();
 
@@ -310,7 +313,7 @@ export async function syncWahaWebhookConfig(
   if (!info) return { updated: false, error: "Session not found in WAHA" };
 
   const { webhookHmacKey } = await getPlatformSettings();
-  if (isWahaWebhookConfigSynced(info, webhookUrl, webhookHmacKey)) {
+  if (!options?.force && isWahaWebhookConfigSynced(info, webhookUrl, webhookHmacKey)) {
     return { updated: false };
   }
 

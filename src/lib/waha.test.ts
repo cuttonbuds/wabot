@@ -9,7 +9,7 @@ vi.mock("@/lib/platform-settings", () => ({
   })),
 }));
 
-import { buildWebhookConfig, getWahaConnection } from "@/lib/waha";
+import { buildWebhookConfig, getWahaConnection, syncWahaWebhookConfig } from "@/lib/waha";
 
 describe("buildWebhookConfig", () => {
   it("memasang url, event message, dan hmac", () => {
@@ -32,5 +32,38 @@ describe("getWahaConnection", () => {
       baseUrl: "http://waha:3000",
       headers: { "Content-Type": "application/json", Accept: "image/png", "X-Api-Key": "k" },
     });
+  });
+});
+
+describe("syncWahaWebhookConfig", () => {
+  const url = "https://app/api/waha/webhook?session=s1";
+  const syncedInfo = { name: "s1", config: { webhooks: [{ url, events: ["message"] }] } };
+
+  it("tanpa force: config sudah sama -> tidak PUT", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      expect(await syncWahaWebhookConfig("s1", url, syncedInfo)).toEqual({ updated: false });
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("force: true -> PUT walaupun config terlihat sama", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      expect(await syncWahaWebhookConfig("s1", url, syncedInfo, { force: true })).toEqual({
+        updated: true,
+        error: undefined,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [calledUrl, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(calledUrl).toBe("http://waha:3000/api/sessions/s1");
+      expect(init.method).toBe("PUT");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

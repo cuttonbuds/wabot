@@ -23,6 +23,10 @@ interface SyncResult {
 
 type Notice = { success: boolean; text: string } | null;
 
+function normalizeUrl(v: string | null | undefined): string {
+  return (v ?? "").trim().replace(/\/+$/, "");
+}
+
 function randomHexKey(): string {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
@@ -61,14 +65,20 @@ export default function AdminWebhookPage() {
     })();
   }, []);
 
+  const keyChanging = clearHmac || hmac.trim() !== "";
+  const urlChanging =
+    !!settings && normalizeUrl(baseUrl) !== normalizeUrl(settings.webhookBaseUrl);
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setNotice(null);
+    let shouldSync = false;
     try {
       const body: Record<string, string | null> = { webhookBaseUrl: baseUrl };
       if (clearHmac) body.webhookHmacKey = null;
       else if (hmac.trim()) body.webhookHmacKey = hmac.trim();
+      const previousUrl = normalizeUrl(settings?.webhookBaseUrl);
       const res = await fetch("/api/admin/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -78,18 +88,39 @@ export default function AdminWebhookPage() {
         setNotice({ success: false, text: await readError(res, "Gagal menyimpan pengaturan.") });
         return;
       }
-      apply(await res.json());
+      const saved: PublicSettings = await res.json();
+      apply(saved);
       setHmac("");
       setClearHmac(false);
-      setNotice({ success: true, text: "Pengaturan webhook berhasil disimpan." });
+      // A new/removed HMAC key or a new base URL must reach WAHA right away,
+      // otherwise inbound messages are rejected until someone syncs.
+      shouldSync = "webhookHmacKey" in body || normalizeUrl(saved.webhookBaseUrl) !== previousUrl;
+      setNotice({
+        success: true,
+        text: shouldSync
+          ? "Pengaturan webhook disimpan. Menyinkronkan ke semua sesi…"
+          : "Pengaturan webhook berhasil disimpan.",
+      });
     } catch {
       setNotice({ success: false, text: "Gagal menyimpan pengaturan." });
     } finally {
       setSaving(false);
     }
+    if (shouldSync) {
+      const ok = await runSync();
+      setNotice(
+        ok
+          ? { success: true, text: "Pengaturan webhook disimpan dan disinkronkan ke semua sesi. Lihat hasil di bawah." }
+          : {
+              success: false,
+              text: "Pengaturan disimpan, tetapi sinkronisasi gagal. Tekan \"Sinkronkan ke semua sesi\" untuk mencoba lagi.",
+            },
+      );
+    }
   };
 
-  const handleSync = async () => {
+  /** Returns true when the sync request itself succeeded (per-session errors are shown in the table). */
+  const runSync = async (): Promise<boolean> => {
     setSyncing(true);
     setSyncError(null);
     setResults(null);
@@ -97,15 +128,21 @@ export default function AdminWebhookPage() {
       const res = await fetch("/api/admin/webhook/sync", { method: "POST" });
       if (!res.ok) {
         setSyncError(await readError(res, "Gagal menyinkronkan sesi."));
-        return;
+        return false;
       }
       const data = await res.json();
       setResults(Array.isArray(data.results) ? data.results : []);
+      return true;
     } catch {
       setSyncError("Gagal menyinkronkan sesi.");
+      return false;
     } finally {
       setSyncing(false);
     }
+  };
+
+  const handleSync = () => {
+    void runSync();
   };
 
   return (
@@ -171,9 +208,18 @@ export default function AdminWebhookPage() {
             </p>
           )}
         </div>
+        {(keyChanging || urlChanging) && (
+          <div className="p-3 rounded-[10px] border border-amber-200 bg-amber-50 text-amber-800 text-[12.5px] flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              Semua sesi akan di-restart dan pesan masuk ditolak sampai sinkronisasi selesai. Setelah
+              disimpan, sinkronisasi ke semua sesi dijalankan otomatis.
+            </span>
+          </div>
+        )}
         {notice && <Feedback success={notice.success} text={notice.text} />}
         <div className="flex justify-end">
-          <button type="submit" disabled={saving || !settings} className={PRIMARY_BTN}>
+          <button type="submit" disabled={saving || syncing || !settings} className={PRIMARY_BTN}>
             <Save className="w-4 h-4" />
             {saving ? "Menyimpan…" : "Simpan"}
           </button>
@@ -185,11 +231,11 @@ export default function AdminWebhookPage() {
         <div className="p-3 rounded-[10px] border border-amber-200 bg-amber-50 text-amber-800 text-[12.5px] flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
-            Sinkronisasi akan me-restart sesi WhatsApp yang konfigurasi webhook-nya berubah. Sesi yang
-            sudah sesuai tidak disentuh.
+            Sinkronisasi mengirim ulang konfigurasi webhook (URL + HMAC key) ke semua sesi milik user
+            aktif dan me-restart sesi tersebut.
           </span>
         </div>
-        <button type="button" onClick={handleSync} disabled={syncing} className={SECONDARY_BTN}>
+        <button type="button" onClick={handleSync} disabled={syncing || saving} className={SECONDARY_BTN}>
           <RefreshCw className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
           {syncing ? "Menyinkronkan…" : "Sinkronkan ke semua sesi"}
         </button>
