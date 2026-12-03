@@ -61,7 +61,11 @@ export async function updateSession(request: NextRequest) {
     if (target) {
       const url = request.nextUrl.clone();
       url.pathname = target;
-      return NextResponse.redirect(url);
+      const redirect = NextResponse.redirect(url);
+      supabaseResponse.cookies.getAll().forEach((cookie) => {
+        redirect.cookies.set(cookie);
+      });
+      return redirect;
     }
   } catch (err) {
     console.warn("[Proxy] Supabase auth check error, bypassing:", err);
