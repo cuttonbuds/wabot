@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { gatewaySendText } from "@/lib/gateway";
-import { getAuthenticatedUser } from "@/lib/auth-server";
+import { getAuthenticatedUser, getUserProfile } from "@/lib/auth-server";
+import { checkUserAccess } from "@/lib/roles";
 import { validateAndCleanCustomerName } from "@/lib/ai-agent";
 
 export const dynamic = "force-dynamic";
@@ -120,6 +121,23 @@ async function executeFollowUpScanner(req: NextRequest) {
         },
         { status: 401 }
       );
+    }
+
+    // Logged-in mode: same access rules as requireAuthUser (no admin, no deactivated tenant).
+    if (user) {
+      const access = checkUserAccess(user, await getUserProfile(user.id));
+      if (access === "admin") {
+        return NextResponse.json(
+          { error: "Akun admin tidak memakai fitur user." },
+          { status: 403 }
+        );
+      }
+      if (access === "inactive") {
+        return NextResponse.json(
+          { error: "Akun dinonaktifkan. Hubungi admin." },
+          { status: 403 }
+        );
+      }
     }
 
     // Determine filter scope for rules:

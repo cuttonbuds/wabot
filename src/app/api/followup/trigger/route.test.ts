@@ -11,7 +11,11 @@ const { prismaMock } = vi.hoisted(() => ({
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/gateway", () => ({ gatewaySendText: vi.fn() }));
 vi.mock("@/lib/ai-agent", () => ({ validateAndCleanCustomerName: vi.fn() }));
-vi.mock("@/lib/auth-server", () => ({ getAuthenticatedUser: vi.fn(async () => null) }));
+const { getAuthenticatedUser, getUserProfile } = vi.hoisted(() => ({
+  getAuthenticatedUser: vi.fn(async (): Promise<any> => null),
+  getUserProfile: vi.fn(async (): Promise<any> => null),
+}));
+vi.mock("@/lib/auth-server", () => ({ getAuthenticatedUser, getUserProfile }));
 
 import { POST } from "./route";
 
@@ -31,5 +35,17 @@ describe("followup trigger", () => {
         where: expect.objectContaining({ isActive: true, userId: { notIn: ["off"] } }),
       }),
     );
+  });
+
+  it("user login nonaktif ditolak 403 tanpa memproses rule", async () => {
+    prismaMock.followUpRule.findMany.mockClear();
+    getAuthenticatedUser.mockResolvedValueOnce({ id: "u9", app_metadata: {} });
+    getUserProfile.mockResolvedValueOnce({ isActive: false });
+    const res = await POST(
+      new NextRequest("http://x/api/followup/trigger", { method: "POST" }),
+    );
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("Akun dinonaktifkan. Hubungi admin.");
+    expect(prismaMock.followUpRule.findMany).not.toHaveBeenCalled();
   });
 });
