@@ -22,7 +22,7 @@ const { prismaMock, gw } = vi.hoisted(() => ({
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/gateway", () => gw);
 
-import { processCampaign, recoverStuckRecipients, runBlastTick } from "./worker";
+import { claimDueCampaigns, processCampaign, recoverStuckRecipients, runBlastTick } from "./worker";
 
 const NOW = new Date("2026-12-07T02:00:00Z"); // 09:00 WIB
 const deps = { now: () => NOW, random: () => 0, sleep: async () => {} };
@@ -262,5 +262,16 @@ describe("runBlastTick", () => {
     expect(prismaMock.blastCampaign.findUnique).toHaveBeenCalledTimes(2);
     expect(gw.gatewaySendText).toHaveBeenCalledTimes(1);
     spy.mockRestore();
+  });
+});
+
+describe("claimDueCampaigns", () => {
+  it("uses a literal lease interval (Postgres has no make_interval(bigint)) and returns numeric ids", async () => {
+    prismaMock.$queryRaw.mockResolvedValue([{ id: BigInt(3) }]);
+    expect(await claimDueCampaigns(NOW)).toEqual([3]);
+    const sql = (prismaMock.$queryRaw.mock.calls[0][0] as TemplateStringsArray).join("?");
+    expect(sql).toContain("interval '10 minutes'");
+    expect(sql).not.toContain("make_interval");
+    expect(sql).toContain("FOR UPDATE SKIP LOCKED");
   });
 });

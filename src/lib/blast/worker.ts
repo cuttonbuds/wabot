@@ -37,7 +37,6 @@ export type TickOutcome =
   | "AUTO_PAUSED_FAILURES";
 
 const TICK_MS = 20_000;
-const LEASE_MINUTES = 10;
 const STUCK_MS = 5 * 60_000;
 const STATUS_RETRY_MS = 5 * 60_000;
 const MAX_CONSECUTIVE_FAILURES = 5;
@@ -72,11 +71,14 @@ export async function recoverStuckRecipients(d?: Partial<WorkerDeps>): Promise<n
   return res.count;
 }
 
-/** Atomically leases up to `limit` due campaigns (safe with several app replicas). */
+/**
+ * Atomically leases up to `limit` due campaigns for 10 minutes (safe with several app replicas).
+ * The interval is a literal: Prisma binds JS numbers as bigint and make_interval() rejects that.
+ */
 export async function claimDueCampaigns(now: Date, limit = 5): Promise<number[]> {
   const rows = await prisma.$queryRaw<{ id: number | bigint }[]>`
     UPDATE blast_campaigns
-       SET next_send_at = ${now}::timestamptz + make_interval(mins => ${LEASE_MINUTES})
+       SET next_send_at = ${now}::timestamptz + interval '10 minutes'
      WHERE id IN (
        SELECT id FROM blast_campaigns
         WHERE status = 'RUNNING' AND next_send_at <= ${now}::timestamptz
