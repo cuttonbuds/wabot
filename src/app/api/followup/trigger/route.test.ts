@@ -98,4 +98,19 @@ describe("followup trigger", () => {
     const where = (prismaMock.contact.findMany.mock.calls[0] as any)[0].where;
     expect(where).not.toHaveProperty("id");
   });
+
+  it("hanya kontak yang pernah membalas (import WA/Excel tidak di-follow-up)", async () => {
+    prismaMock.contact.findMany.mockClear();
+    prismaMock.followUpRule.findMany.mockResolvedValueOnce([
+      { id: 1, userId: "u1", ruleName: "R", targetLeadStatus: "Cold", inactivityHours: 24, aiPromptInstruction: "", isActive: true },
+    ]);
+    await POST(
+      new NextRequest("http://x/api/followup/trigger", {
+        method: "POST",
+        headers: { authorization: "Bearer s" },
+      }),
+    );
+    const where = (prismaMock.contact.findMany.mock.calls[0] as any)[0].where;
+    expect(where.messages).toEqual({ some: { senderType: "customer" } });
+  });
 });

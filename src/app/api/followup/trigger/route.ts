@@ -205,6 +205,9 @@ async function executeFollowUpScanner(req: NextRequest) {
           userId: rule.userId,
           ...(blockedIds.length > 0 ? { id: { notIn: blockedIds } } : {}),
           handlingStatus: "AI_HANDLED",
+          // Only contacts that have written to the bot at least once. Contacts
+          // imported from WhatsApp chats or Excel are not followed up until they reply.
+          messages: { some: { senderType: "customer" } },
           OR: [
             { leadStatus: rule.targetLeadStatus },
             { leadStage: rule.targetLeadStatus },

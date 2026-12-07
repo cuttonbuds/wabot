@@ -114,3 +114,30 @@ Auto Follow-Up.
 - Kirim gambar butuh **WAHA Plus**. Edisi WAHA dideteksi otomatis; di edisi Core opsi gambar disembunyikan.
 - Aman dijalankan dengan lebih dari satu replika (kampanye dikunci dengan `FOR UPDATE SKIP LOCKED`), tapi satu
   replika sudah cukup.
+
+## Sinkronisasi sesi WAHA (engine NOWEB)
+
+Engine NOWEB secara default tidak menyimpan kontak, chat, maupun riwayat pesan, jadi endpoint
+`/api/contacts/all`, `/api/{session}/chats` dan `/api/{session}/chats/{chatId}/messages` kosong. Setiap sesi
+**baru** yang dibuat aplikasi ini (`createWahaSession` di `src/lib/waha.ts`) langsung memakai
+`config.noweb.store = { enabled: true, fullSync: true }`: setelah scan QR, WAHA menyinkronkan kontak, chat, dan
+riwayat sekitar 1 tahun (maks. 100 ribu pesan per chat).
+
+- `WAHA_NOWEB_FULL_SYNC`: `false` tetap menyalakan store tetapi hanya menyinkronkan sekitar 3 bulan riwayat.
+  Hanya berlaku untuk sesi yang dibuat sesudahnya.
+- Sinkronisasi webhook (PUT `/api/sessions/{session}`) mengirim ulang config sesi apa adanya dan hanya mengganti
+  `webhooks`, karena WAHA menganggap body PUT sebagai config lengkap.
+- Sesi yang **sudah ada** tidak diubah. WAHA memperingatkan agar nilai store tidak diganti setelah QR discan
+  (riwayat chat bisa hilang). Untuk menyalakan store di sesi lama: logout sesi, PUT config dengan
+  `noweb.store`, lalu scan QR ulang, atau hapus sesi di WAHA dan biarkan aplikasi membuatnya lagi.
+
+### Import kontak dari WhatsApp
+
+Tombol **Import dari WhatsApp** di Leads CRM (`POST /api/contacts/import-whatsapp`,
+`src/lib/whatsapp-import.ts`) membaca chat pribadi sesi user dari store NOWEB (maks. 2.000 chat terbaru; grup,
+channel, dan status dilewati) lalu membuat kontak baru berstatus Cold / NEW_LEAD. Chat `@lid` dipetakan ke nomor
+HP lewat `GET /api/{session}/lids`; yang belum terpetakan disimpan sebagai LID dan bisa dirapikan dengan Sync LID.
+Kontak yang sudah ada hanya diisi nama asli (bila masih placeholder) dan LID-nya; data lead tidak diubah.
+
+Auto Follow-Up hanya mengirim ke kontak yang pernah membalas bot minimal sekali, jadi kontak hasil import
+WhatsApp maupun Excel tidak di-follow-up sampai mereka membalas.

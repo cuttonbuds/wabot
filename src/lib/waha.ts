@@ -169,9 +169,24 @@ headers,
 }
 
 /**
+ * NOWEB session config for new sessions. NOWEB keeps no store by default, so
+ * contacts, chats and message history endpoints return nothing; enabling the
+ * store makes WAHA sync them after the QR scan. fullSync emulates a desktop
+ * client (~1 year of history instead of ~3 months); set
+ * WAHA_NOWEB_FULL_SYNC=false to keep the store but sync less.
+ *
+ * WAHA warns not to change these values after the QR is scanned (chat history
+ * can be lost), so they are only set when a session is created, never on PUT.
+ */
+export function buildNowebConfig(): { store: { enabled: boolean; fullSync: boolean } } {
+  const fullSync = process.env.WAHA_NOWEB_FULL_SYNC?.trim().toLowerCase() !== "false";
+  return { store: { enabled: true, fullSync } };
+}
+
+/**
  * Buat sesi baru di WAHA jika belum terdaftar
  * POST /api/sessions
- * Body: { "name": "{{name_session}}", "config": { "webhooks": [...] } }
+ * Body: { "name": "{{name_session}}", "config": { "noweb": {...}, "webhooks": [...] } }
  */
 export async function createWahaSession(
   name: string,
@@ -179,12 +194,12 @@ export async function createWahaSession(
 ): Promise<{ success: boolean; data?: any; error?: string }> {
   const cleanName = name.trim();
   try {
-    const bodyPayload: any = { name: cleanName };
+    const bodyPayload: any = { name: cleanName, config: { noweb: buildNowebConfig() } };
 
     if (webhookUrl) {
-      bodyPayload.config = {
-        webhooks: [buildWebhookConfig(webhookUrl, null, (await getPlatformSettings()).webhookHmacKey)],
-      };
+      bodyPayload.config.webhooks = [
+        buildWebhookConfig(webhookUrl, null, (await getPlatformSettings()).webhookHmacKey),
+      ];
     }
 
     const { baseUrl, headers } = await getWahaConnection();
@@ -255,7 +270,12 @@ export function isWahaWebhookConfigSynced(
 /**
  * Update webhook config of an existing session.
  * PUT /api/sessions/{session}
- * Body: { "config": { "webhooks": [...] } }
+ * Body: { "config": { ...existingConfig, "webhooks": [...] } }
+ *
+ * WAHA treats the PUT body as the full new config, so the session's current
+ * config (NOWEB store, metadata, proxy, ...) is sent back unchanged and only
+ * the webhooks are replaced. Dropping config.noweb here would turn the store
+ * off on a paired session.
  *
  * WAHA stops, updates and restarts a running session on PUT, so callers must
  * only invoke this from explicit user actions, never from status polling.
@@ -263,7 +283,8 @@ export function isWahaWebhookConfigSynced(
 export async function updateWahaSessionWebhook(
   session: string,
   webhookUrl: string,
-  existingWebhook?: Record<string, any> | null
+  existingWebhook?: Record<string, any> | null,
+  existingConfig?: Record<string, any> | null
 ): Promise<{ success: boolean; error?: string }> {
   const cleanSession = encodeURIComponent(session.trim());
   try {
@@ -273,7 +294,10 @@ export async function updateWahaSessionWebhook(
       method: "PUT",
 headers,
       body: JSON.stringify({
-        config: { webhooks: [buildWebhookConfig(webhookUrl, existingWebhook, webhookHmacKey)] },
+        config: {
+          ...(existingConfig || {}),
+          webhooks: [buildWebhookConfig(webhookUrl, existingWebhook, webhookHmacKey)],
+        },
       }),
       signal: AbortSignal.timeout(15000),
     });
@@ -321,7 +345,7 @@ export async function syncWahaWebhookConfig(
   const existingWebhook = existingWebhooks[0] || null;
 
   console.log(`[WAHA] Webhook config sesi '${cleanSession}' berbeda dengan env. Menyinkronkan via PUT /api/sessions...`);
-  const res = await updateWahaSessionWebhook(cleanSession, webhookUrl, existingWebhook);
+  const res = await updateWahaSessionWebhook(cleanSession, webhookUrl, existingWebhook, info?.config);
   return { updated: res.success, error: res.error };
 }
 
@@ -817,6 +841,72 @@ export async function stopTyping(
     return { success: res.ok };
   } catch (err: any) {
     return { success: false, error: err.message };
+  }
+}
+
+/**
+ * One page of the session's chats, newest first.
+ * GET /api/{session}/chats/overview?limit=&offset= (id, name, lastMessage),
+ * falling back to GET /api/{session}/chats on WAHA versions without overview.
+ * NOWEB answers with an error unless the session's store is enabled.
+ */
+export async function getWahaChats(
+  session: string,
+  page: { limit: number; offset: number },
+): Promise<{ ok: true; chats: any[] } | { ok: false; status: number; error: string }> {
+  const cleanSession = encodeURIComponent(session.trim());
+  const qs = `limit=${page.limit}&offset=${page.offset}`;
+  const urls = [
+    `/api/${cleanSession}/chats/overview?${qs}`,
+    `/api/${cleanSession}/chats?${qs}&sortBy=messageTimestamp&sortOrder=desc`,
+  ];
+  let last: { ok: false; status: number; error: string } = { ok: false, status: 0, error: "WAHA tidak merespons" };
+  try {
+    const { baseUrl, headers } = await getWahaConnection();
+    for (const path of urls) {
+      const res = await fetch(`${baseUrl}${path}`, {
+        method: "GET",
+        headers,
+        signal: AbortSignal.timeout(20000),
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        return { ok: true, chats: Array.isArray(data) ? data : [] };
+      }
+      const data = await res.json().catch(() => null);
+      const message = Array.isArray(data?.message) ? data.message.join("; ") : data?.message;
+      last = { ok: false, status: res.status, error: message || `HTTP ${res.status}` };
+      if (res.status !== 404) break;
+    }
+  } catch (err: any) {
+    last = { ok: false, status: 0, error: err.message };
+  }
+  console.warn(`[WAHA] getWahaChats '${session}' gagal: ${last.error}`);
+  return last;
+}
+
+/**
+ * One page of the session's LID -> phone number mappings.
+ * GET /api/{session}/lids?limit=&offset= -> [{ lid: "123@lid", pn: "628..@c.us" | null }]
+ */
+export async function getWahaLidMappings(
+  session: string,
+  page: { limit: number; offset: number },
+): Promise<Array<{ lid: string; pn: string | null }> | null> {
+  const cleanSession = encodeURIComponent(session.trim());
+  try {
+    const { baseUrl, headers } = await getWahaConnection();
+    const res = await fetch(`${baseUrl}/api/${cleanSession}/lids?limit=${page.limit}&offset=${page.offset}`, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    return Array.isArray(data) ? data : null;
+  } catch (err: any) {
+    console.warn(`[WAHA] getWahaLidMappings '${session}' error: ${err.message}`);
+    return null;
   }
 }
 

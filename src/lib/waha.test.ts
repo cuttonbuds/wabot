@@ -10,10 +10,14 @@ vi.mock("@/lib/platform-settings", () => ({
 }));
 
 import {
+  buildNowebConfig,
   buildWebhookConfig,
   checkNumberExists,
+  createWahaSession,
   getServerVersion,
+  getWahaChats,
   getWahaConnection,
+  getWahaLidMappings,
   sendImage,
   sendText,
   syncWahaWebhookConfig,
@@ -70,6 +74,96 @@ describe("syncWahaWebhookConfig", () => {
       const [calledUrl, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
       expect(calledUrl).toBe("http://waha:3000/api/sessions/s1");
       expect(init.method).toBe("PUT");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("buildNowebConfig", () => {
+  it("default: store aktif dengan full sync", () => {
+    vi.stubEnv("WAHA_NOWEB_FULL_SYNC", "");
+    try {
+      expect(buildNowebConfig()).toEqual({ store: { enabled: true, fullSync: true } });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("WAHA_NOWEB_FULL_SYNC=false: store tetap aktif, riwayat ~3 bulan", () => {
+    vi.stubEnv("WAHA_NOWEB_FULL_SYNC", "false");
+    try {
+      expect(buildNowebConfig()).toEqual({ store: { enabled: true, fullSync: false } });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe("createWahaSession", () => {
+  it("sesi baru dibuat dengan NOWEB store + full sync dan webhook", async () => {
+    const fetchMock = vi.fn(async (_u: string, _init?: RequestInit) =>
+      Response.json({ name: "s1" }, { status: 201 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      expect((await createWahaSession("s1", "https://app/hook")).success).toBe(true);
+      expect(String(fetchMock.mock.calls[0][0])).toBe("http://waha:3000/api/sessions");
+      const body = JSON.parse(String(fetchMock.mock.calls[0][1]!.body));
+      expect(body).toEqual({
+        name: "s1",
+        config: {
+          noweb: { store: { enabled: true, fullSync: true } },
+          webhooks: [{ url: "https://app/hook", events: ["message"] }],
+        },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("tanpa webhook tetap memasang NOWEB store", async () => {
+    const fetchMock = vi.fn(async (_u: string, _init?: RequestInit) => Response.json({}));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await createWahaSession("s1");
+      const body = JSON.parse(String(fetchMock.mock.calls[0][1]!.body));
+      expect(body.config).toEqual({ noweb: { store: { enabled: true, fullSync: true } } });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("syncWahaWebhookConfig menjaga config lain", () => {
+  it("PUT membawa config lama (noweb store, metadata), hanya webhooks yang diganti", async () => {
+    const fetchMock = vi.fn(async (_u: string, _init?: RequestInit) => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const info = {
+      name: "s1",
+      config: {
+        noweb: { store: { enabled: true, fullSync: true } },
+        metadata: { "user.id": "u1" },
+        webhooks: [{ url: "https://old/hook", events: ["message"], retries: { attempts: 3 } }],
+      },
+    };
+    try {
+      expect((await syncWahaWebhookConfig("s1", "https://new/hook", info)).updated).toBe(true);
+      const body = JSON.parse(String(fetchMock.mock.calls[0][1]!.body));
+      expect(body.config).toEqual({
+        noweb: { store: { enabled: true, fullSync: true } },
+        metadata: { "user.id": "u1" },
+        webhooks: [{ url: "https://new/hook", events: ["message"], retries: { attempts: 3 } }],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("sesi lama tanpa store tidak diberi store diam-diam (riwayat bisa hilang)", async () => {
+    const fetchMock = vi.fn(async (_u: string, _init?: RequestInit) => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await syncWahaWebhookConfig("s1", "https://new/hook", { name: "s1", config: { webhooks: [] } });
+      const body = JSON.parse(String(fetchMock.mock.calls[0][1]!.body));
+      expect(body.config.noweb).toBeUndefined();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -206,6 +300,81 @@ describe("getServerVersion", () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("down"); }));
     try {
       expect(await getServerVersion()).toEqual({ tier: null, engine: null, version: null });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("getWahaChats", () => {
+  it("memakai chats/overview dengan limit & offset", async () => {
+    const fetchMock = vi.fn(async (_u: string) => Response.json([{ id: "628@c.us", name: "A" }]));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      expect(await getWahaChats("s1", { limit: 100, offset: 200 })).toEqual({
+        ok: true,
+        chats: [{ id: "628@c.us", name: "A" }],
+      });
+      expect(String(fetchMock.mock.calls[0][0])).toBe(
+        "http://waha:3000/api/s1/chats/overview?limit=100&offset=200"
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("overview 404 (WAHA lama) -> fallback ke /chats urut pesan terbaru", async () => {
+    const fetchMock = vi.fn(async (u: string) =>
+      u.includes("/overview") ? new Response("", { status: 404 }) : Response.json([{ id: "1@c.us" }])
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      expect(await getWahaChats("s1", { limit: 100, offset: 0 })).toEqual({
+        ok: true,
+        chats: [{ id: "1@c.us" }],
+      });
+      expect(String(fetchMock.mock.calls[1][0])).toBe(
+        "http://waha:3000/api/s1/chats?limit=100&offset=0&sortBy=messageTimestamp&sortOrder=desc"
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("store mati -> ok:false membawa pesan WAHA", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ message: "Enable NOWEB store" }, { status: 400 }))
+    );
+    try {
+      expect(await getWahaChats("s1", { limit: 100, offset: 0 })).toEqual({
+        ok: false,
+        status: 400,
+        error: "Enable NOWEB store",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("getWahaLidMappings", () => {
+  it("mengembalikan daftar {lid, pn}", async () => {
+    const fetchMock = vi.fn(async (_u: string) =>
+      Response.json([{ lid: "111@lid", pn: "628123@c.us" }])
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      expect(await getWahaLidMappings("s1", { limit: 100, offset: 0 })).toEqual([
+        { lid: "111@lid", pn: "628123@c.us" },
+      ]);
+      expect(String(fetchMock.mock.calls[0][0])).toBe("http://waha:3000/api/s1/lids?limit=100&offset=0");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("gagal -> null", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
+    try {
+      expect(await getWahaLidMappings("s1", { limit: 100, offset: 0 })).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }

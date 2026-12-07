@@ -520,6 +520,41 @@ export default function ContactsPage() {
     }
   };
 
+  const [importingWa, setImportingWa] = useState(false);
+
+  const handleImportWhatsApp = async () => {
+    if (
+      !confirm(
+        "Import chat pribadi WhatsApp Anda ke Leads CRM?\n\nGrup dan channel dilewati. Kontak yang sudah ada tidak diubah statusnya. Kontak hasil import tidak di-follow-up otomatis sampai mereka membalas."
+      )
+    ) {
+      return;
+    }
+    setImportingWa(true);
+    setSyncResult(null);
+    try {
+      const res = await fetch("/api/contacts/import-whatsapp", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || "Gagal import kontak dari WhatsApp");
+        return;
+      }
+      const parts = [`${data.created} kontak baru`];
+      if (data.updated > 0) parts.push(`${data.updated} diperbarui`);
+      if (data.skipped > 0) parts.push(`${data.skipped} sudah ada`);
+      let msg = `Import WhatsApp selesai: ${parts.join(", ")} (dari ${data.scanned} chat).`;
+      if (data.unresolvedLids > 0) msg += ` ${data.unresolvedLids} kontak masih LID; jalankan Sync LID nanti.`;
+      if (data.truncated) msg += " Dibatasi 2.000 chat terbaru.";
+      setSyncResult(msg);
+      fetchContacts();
+      setTimeout(() => setSyncResult(null), 10000);
+    } catch (e) {
+      alert((e instanceof Error && e.message) || "Gagal menghubungi server");
+    } finally {
+      setImportingWa(false);
+    }
+  };
+
   const validCount = parsedContacts.filter((c) => c.valid).length;
   const invalidCount = parsedContacts.length - validCount;
 
@@ -551,6 +586,17 @@ export default function ContactsPage() {
         >
           <Upload className="w-3.5 h-3.5" />
           <span>Import</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleImportWhatsApp}
+          disabled={importingWa}
+          className="btn-outline !py-1.5 !px-3 !text-[13px]"
+          title="Tarik kontak dari chat pribadi WhatsApp yang tersinkron di WAHA"
+        >
+          <MessageSquare className={`w-3.5 h-3.5 ${importingWa ? "animate-pulse" : ""}`} />
+          <span>{importingWa ? "Mengimpor…" : "Import dari WhatsApp"}</span>
         </button>
 
         <button
