@@ -22,6 +22,7 @@ export const USER_PAGE_INFO: PageInfoMap = {
 };
 
 export const ADMIN_PAGE_INFO: PageInfoMap = {
+  "/admin/dashboard": { title: "Dashboard", desc: "Pantau user mana yang aktif memakai Wasale" },
   "/admin/users": { title: "Kelola User", desc: "Tambah, nonaktifkan, dan kelola akun bisnis pengguna" },
   "/admin/server": { title: "Kelola Server", desc: "Server WAHA dan sesi WhatsApp yang berjalan" },
   "/admin/ai": { title: "Kelola AI", desc: "Provider LLM dan prompt default untuk bisnis baru" },

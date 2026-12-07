@@ -5,9 +5,10 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { Users, Server, Sparkles, Webhook, LogOut, X } from "lucide-react";
+import { LayoutDashboard, Users, Server, Sparkles, Webhook, LogOut, X } from "lucide-react";
 
 const NAV_ITEMS = [
+  { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/users", label: "Kelola User", icon: Users },
   { href: "/admin/server", label: "Kelola Server", icon: Server },
   { href: "/admin/ai", label: "Kelola AI", icon: Sparkles },
@@ -50,7 +51,7 @@ export default function AdminSidebar({ isMobileOpen = false, onClose, adminEmail
         `}
       >
         <div className="h-14 px-4 border-b border-[#e8e8eb] flex items-center justify-between">
-          <Link href="/admin/users" onClick={() => onClose?.()} className="flex items-center gap-2.5 min-w-0">
+          <Link href="/admin/dashboard" onClick={() => onClose?.()} className="flex items-center gap-2.5 min-w-0">
             <Image
               src="/logo.png"
               alt="Lampung Cerdas"
