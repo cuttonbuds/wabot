@@ -5,6 +5,7 @@ import { gatewaySendText } from "@/lib/gateway";
 import { getAuthenticatedUser, getUserProfile } from "@/lib/auth-server";
 import { checkUserAccess } from "@/lib/roles";
 import { validateAndCleanCustomerName } from "@/lib/ai-agent";
+import { getBlastBlockedContactIds } from "@/lib/blast/followup-guard";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -196,9 +197,13 @@ async function executeFollowUpScanner(req: NextRequest) {
 
       // Find eligible contacts belonging to this rule's user
       // Matches either leadStatus or leadStage, handlingStatus AI_HANDLED, and inactive for >= inactivityHours
+      // Skip contacts that are queued in, or were just reached by, a blast campaign.
+      const blockedIds = await getBlastBlockedContactIds(rule.userId, now);
+
       const targets = await prisma.contact.findMany({
         where: {
           userId: rule.userId,
+          ...(blockedIds.length > 0 ? { id: { notIn: blockedIds } } : {}),
           handlingStatus: "AI_HANDLED",
           OR: [
             { leadStatus: rule.targetLeadStatus },
