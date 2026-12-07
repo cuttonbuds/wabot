@@ -617,6 +617,115 @@ export async function sendText(
 }
 
 /**
+ * Checks whether a phone number is registered on WhatsApp.
+ * GET /api/contacts/check-exists?phone=&session=
+ * Unsupported engine / network error → { supported: false, exists: true } so callers skip the check
+ * instead of failing the send.
+ */
+export async function checkNumberExists(
+  phone: string,
+  session: string = DEFAULT_SESSION
+): Promise<{ supported: boolean; exists: boolean; chatId?: string }> {
+  try {
+    const { baseUrl, headers } = await getWahaConnection();
+    const qs = new URLSearchParams({ phone, session });
+    const res = await fetch(`${baseUrl}/api/contacts/check-exists?${qs.toString()}`, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return { supported: false, exists: true };
+    const data = await res.json();
+    if (typeof data?.numberExists !== "boolean") return { supported: false, exists: true };
+    return {
+      supported: true,
+      exists: data.numberExists,
+      ...(data.chatId ? { chatId: String(data.chatId) } : {}),
+    };
+  } catch (err: any) {
+    console.warn(`[WAHA] checkNumberExists error for ${phone}:`, err.message);
+    return { supported: false, exists: true };
+  }
+}
+
+/**
+ * Sends an image with caption. POST /api/sendImage (WAHA Plus).
+ * No @lid retry: a blast must never risk delivering the same message twice.
+ */
+export async function sendImage(
+  chatId: string,
+  file: { mimetype: string; filename: string; data: string },
+  caption: string,
+  session: string = DEFAULT_SESSION
+): Promise<{ success: boolean; messageId?: string; error?: string }> {
+  try {
+    const { baseUrl, headers } = await getWahaConnection();
+    const res = await fetch(`${baseUrl}/api/sendImage`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ session, chatId: formatChatId(chatId), file, caption }),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      return { success: true, messageId: extractWahaMessageId(data.id) };
+    }
+    const errData = await res.json().catch(() => ({}));
+    return {
+      success: false,
+      error: errData.message || res.statusText || "Gagal mengirim gambar via WAHA",
+    };
+  } catch (err: any) {
+    const isTimeout = err.name === "TimeoutError" || err.message?.includes("timeout");
+    return {
+      success: false,
+      error: isTimeout
+        ? "Timeout: Gateway WAHA tidak merespons saat mengirim gambar."
+        : `Gagal mengirim gambar: ${err.message}`,
+    };
+  }
+}
+
+/**
+ * Detects the WAHA edition (CORE/PLUS) and engine.
+ * GET /api/server/version, falling back to GET /api/version.
+ */
+export async function getServerVersion(): Promise<{
+  tier: "CORE" | "PLUS" | null;
+  engine: string | null;
+  version: string | null;
+}> {
+  const empty = { tier: null, engine: null, version: null };
+  let baseUrl: string;
+  let headers: Record<string, string>;
+  try {
+    ({ baseUrl, headers } = await getWahaConnection());
+  } catch {
+    return empty;
+  }
+  for (const path of ["/api/server/version", "/api/version"]) {
+    try {
+      const res = await fetch(`${baseUrl}${path}`, {
+        method: "GET",
+        headers,
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const tierRaw = String(data?.tier ?? "").toUpperCase();
+      return {
+        tier: tierRaw === "PLUS" || tierRaw === "CORE" ? tierRaw : null,
+        engine: data?.engine ? String(data.engine) : null,
+        version: data?.version ? String(data.version) : null,
+      };
+    } catch (err: any) {
+      console.warn(`[WAHA] getServerVersion ${path} error:`, err.message);
+    }
+  }
+  return empty;
+}
+
+/**
  * 5. Send Seen (Centang Biru)
  * POST /api/sendSeen
  * Body: { "chatId": "", "messageIds": [""], "participant": null, "session": "default" }

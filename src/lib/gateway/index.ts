@@ -1,5 +1,13 @@
 import { prisma } from "../prisma";
-import { GatewayConfig, GatewayType, IGatewayAdapter } from "./types";
+import {
+  GatewayConfig,
+  GatewayImageFile,
+  GatewayStatusResult,
+  GatewayType,
+  IGatewayAdapter,
+  NumberCheckResult,
+  SendResult,
+} from "./types";
 import { WahaGatewayAdapter } from "./waha.adapter";
 
 export * from "./types";
@@ -110,6 +118,42 @@ export async function gatewayStopTyping(
   if (adapter.stopTyping) {
     await adapter.stopTyping(to, config);
   }
+}
+
+/**
+ * Live session status for the user's own WhatsApp session.
+ */
+export async function gatewayGetStatus(options: { userId: string }): Promise<GatewayStatusResult> {
+  const { adapter, config } = await resolveUserGatewayConfig(options);
+  return await adapter.getStatus(config);
+}
+
+/**
+ * Checks whether a number is on WhatsApp. Adapters without support report { supported: false }.
+ */
+export async function gatewayCheckNumber(
+  phone: string,
+  options: { userId: string }
+): Promise<NumberCheckResult> {
+  const { adapter, config } = await resolveUserGatewayConfig(options);
+  if (!adapter.checkNumberExists) return { supported: false, exists: true };
+  return await adapter.checkNumberExists(phone, config);
+}
+
+/**
+ * Sends an image with caption through the user's own session.
+ */
+export async function gatewaySendImage(
+  to: string,
+  file: GatewayImageFile,
+  caption: string,
+  options: { userId: string }
+): Promise<SendResult> {
+  const { adapter, config } = await resolveUserGatewayConfig(options);
+  if (!adapter.sendImage) {
+    return { success: false, error: "Gateway tidak mendukung pengiriman gambar." };
+  }
+  return await adapter.sendImage(to, file, caption, config);
 }
 
 import { getWahaGroups } from "../waha";

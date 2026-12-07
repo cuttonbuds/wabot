@@ -3,6 +3,8 @@ import {
   getWahaQr,
   getWahaMe,
   sendText as wahaSendText,
+  sendImage as wahaSendImage,
+  checkNumberExists as wahaCheckNumberExists,
   sendSeen as wahaSendSeen,
   startTyping as wahaStartTyping,
   stopTyping as wahaStopTyping,
@@ -11,7 +13,9 @@ import {
 } from "../waha";
 import {
   GatewayConfig,
+  GatewayImageFile,
   GatewayQrResult,
+  NumberCheckResult,
   GatewayStatusResult,
   IGatewayAdapter,
   SendResult,
@@ -81,6 +85,21 @@ export class WahaGatewayAdapter implements IGatewayAdapter {
   async sendText(to: string, text: string, config: GatewayConfig): Promise<SendResult> {
     const sessionName = config.sessionId || process.env.WAHA_SESSION_NAME || "default";
     return await wahaSendText(to, text, sessionName);
+  }
+
+  async sendImage(
+    to: string,
+    file: GatewayImageFile,
+    caption: string,
+    config: GatewayConfig
+  ): Promise<SendResult> {
+    const sessionName = config.sessionId || process.env.WAHA_SESSION_NAME || "default";
+    return await wahaSendImage(to, file, caption, sessionName);
+  }
+
+  async checkNumberExists(phone: string, config: GatewayConfig): Promise<NumberCheckResult> {
+    const sessionName = config.sessionId || process.env.WAHA_SESSION_NAME || "default";
+    return await wahaCheckNumberExists(phone, sessionName);
   }
 
   async sendSeen(to: string, messageId?: string, config?: GatewayConfig): Promise<void> {
