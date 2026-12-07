@@ -210,12 +210,13 @@ export async function deleteTenantUser(userId: string, confirmEmail: string): Pr
     }
   }
 
-  // Messages and broadcast logs are removed by cascade.
+  // Messages, broadcast logs and blast recipients are removed by cascade.
   await prisma.$transaction([
     prisma.contact.deleteMany({ where: { userId } }),
     prisma.followUpRule.deleteMany({ where: { userId } }),
     prisma.knowledgeDocument.deleteMany({ where: { userId } }),
     prisma.broadcastCampaign.deleteMany({ where: { userId } }),
+    prisma.blastCampaign.deleteMany({ where: { userId } }),
     prisma.aiConfiguration.deleteMany({ where: { userId } }),
     prisma.waSession.deleteMany({ where: { userId } }),
     prisma.userProfile.deleteMany({ where: { userId } }),

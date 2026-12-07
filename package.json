@@ -14,7 +14,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:migrate-admin": "tsx scripts/migrate-admin-split.ts",
     "admin:create": "tsx scripts/create-admin.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "db:migrate-blast": "tsx scripts/migrate-blast.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

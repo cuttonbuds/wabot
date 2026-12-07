@@ -19,6 +19,7 @@ const { admin, prismaMock, wahaMock, ensureMock } = vi.hoisted(() => {
     followUpRule: { deleteMany: vi.fn() },
     knowledgeDocument: { deleteMany: vi.fn() },
     broadcastCampaign: { deleteMany: vi.fn() },
+    blastCampaign: { deleteMany: vi.fn() },
     aiConfiguration: { deleteMany: vi.fn() },
     $transaction: vi.fn(),
   };
@@ -184,6 +185,7 @@ describe("deleteTenantUser", () => {
     expect(wahaMock.deleteWahaSession).toHaveBeenCalledWith("usr_u1");
     expect(prismaMock.contact.deleteMany).toHaveBeenCalledWith({ where: { userId: "u1" } });
     expect(prismaMock.userProfile.deleteMany).toHaveBeenCalledWith({ where: { userId: "u1" } });
+    expect(prismaMock.blastCampaign.deleteMany).toHaveBeenCalledWith({ where: { userId: "u1" } });
   });
   it("WAHA gagal tetap lanjut", async () => {
     wahaMock.deleteWahaSession.mockResolvedValue({ success: false, error: "down" });

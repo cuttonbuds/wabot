@@ -65,6 +65,7 @@ model Contact {
   lastInteractionAt     DateTime  @default(now()) @map("last_interaction_at")
   createdAt             DateTime  @default(now()) @map("created_at")
   messages              Message[]
+  blastRecipients       BlastRecipient[]
 
   @@unique([userId, phoneNumber])
   @@index([userId])
@@ -156,6 +157,55 @@ model BroadcastLog {
   @@map("broadcast_logs")
 }
 
+model BlastCampaign {
+  id                  Int              @id @default(autoincrement())
+  userId              String           @map("user_id")
+  title               String
+  message             String
+  imageData           Bytes?           @map("image_data")
+  imageMime           String?          @map("image_mime")
+  imageName           String?          @map("image_name")
+  status              String           @default("RUNNING") // RUNNING, PAUSED, AUTO_PAUSED, COMPLETED, CANCELLED
+  pauseReason         String?          @map("pause_reason")
+  delayMinSec         Int              @map("delay_min_sec")
+  delayMaxSec         Int              @map("delay_max_sec")
+  windowStart         String           @default("08:00") @map("window_start")
+  windowEnd           String           @default("20:00") @map("window_end")
+  dailyLimit          Int              @default(50) @map("daily_limit")
+  totalCount          Int              @default(0) @map("total_count")
+  sentCount           Int              @default(0) @map("sent_count")
+  failedCount         Int              @default(0) @map("failed_count")
+  consecutiveFailures Int              @default(0) @map("consecutive_failures")
+  nextSendAt          DateTime         @default(now()) @map("next_send_at")
+  createdAt           DateTime         @default(now()) @map("created_at")
+  startedAt           DateTime?        @map("started_at")
+  finishedAt          DateTime?        @map("finished_at")
+  recipients          BlastRecipient[]
+
+  @@index([userId])
+  @@index([status, nextSendAt])
+  @@map("blast_campaigns")
+}
+
+model BlastRecipient {
+  id              Int           @id @default(autoincrement())
+  campaignId      Int           @map("campaign_id")
+  campaign        BlastCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contactId       Int?          @map("contact_id")
+  contact         Contact?      @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  phone           String
+  name            String?
+  position        Int
+  status          String        @default("PENDING") // PENDING, SENDING, SENT, FAILED
+  renderedMessage String?       @map("rendered_message")
+  error           String?
+  sentAt          DateTime?     @map("sent_at") // also marks when a SENDING claim started
+
+  @@unique([campaignId, phone])
+  @@index([campaignId, status, position])
+  @@index([status, sentAt])
+  @@map("blast_recipients")
+}
 
 model PlatformSetting {
   id                  String   @id @default("global")
