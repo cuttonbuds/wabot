@@ -13,6 +13,8 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const leadStatus = searchParams.get("leadStatus");
     const handlingStatus = searchParams.get("handlingStatus");
+    const leadStage = searchParams.get("leadStage");
+    const leadTemperature = searchParams.get("leadTemperature");
     const query = searchParams.get("q");
 
     const where: any = {
@@ -24,6 +26,12 @@ export async function GET(req: NextRequest) {
     }
     if (handlingStatus && handlingStatus !== "all") {
       where.handlingStatus = handlingStatus;
+    }
+    if (leadStage && leadStage !== "all") {
+      where.leadStage = leadStage;
+    }
+    if (leadTemperature && leadTemperature !== "all") {
+      where.leadTemperature = leadTemperature;
     }
     if (query) {
       where.AND = [
