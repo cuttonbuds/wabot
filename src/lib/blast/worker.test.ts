@@ -58,6 +58,7 @@ function campaignNextSendAt(): Date | undefined {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  prismaMock.$queryRaw.mockReset();
   prismaMock.blastCampaign.findUnique.mockResolvedValue(campaign());
   prismaMock.blastCampaign.update.mockImplementation(async (a: { data?: { consecutiveFailures?: { increment?: number } } }) => ({
     ...campaign(),
@@ -77,7 +78,7 @@ beforeEach(() => {
 describe("processCampaign", () => {
   it("sends text and schedules next", async () => {
     expect(await processCampaign(1, deps)).toBe("SENT");
-    expect(gw.gatewaySendText).toHaveBeenCalledWith("6281234567890@c.us", "Halo Budi", { userId: "u1" });
+    expect(gw.gatewaySendText).toHaveBeenCalledWith("6281234567890@c.us", "Halo Budi", { userId: "u1", lidFallback: false });
     expect(prismaMock.message.create).toHaveBeenCalledWith({
       data: { contactId: 5, senderType: "ai", messageBody: "Halo Budi", wahaMessageId: "m1" },
     });
@@ -120,7 +121,7 @@ describe("processCampaign", () => {
   it("unsupported check falls back to sending to the phone", async () => {
     gw.gatewayCheckNumber.mockResolvedValue({ supported: false, exists: true });
     expect(await processCampaign(1, deps)).toBe("SENT");
-    expect(gw.gatewaySendText).toHaveBeenCalledWith("6281234567890", "Halo Budi", { userId: "u1" });
+    expect(gw.gatewaySendText).toHaveBeenCalledWith("6281234567890", "Halo Budi", { userId: "u1", lidFallback: false });
   });
 
   it("fifth consecutive failure auto-pauses", async () => {
@@ -241,19 +242,29 @@ describe("processCampaign", () => {
 });
 
 describe("recoverStuckRecipients", () => {
-  it("marks SENDING older than 5 minutes as FAILED", async () => {
-    prismaMock.blastRecipient.updateMany.mockResolvedValue({ count: 2 });
+  it("fails SENDING rows older than 5 minutes and adds them to the campaign failed_count in one statement", async () => {
+    prismaMock.$queryRaw.mockResolvedValueOnce([{ count: 2 }]);
     expect(await recoverStuckRecipients(deps)).toBe(2);
-    expect(prismaMock.blastRecipient.updateMany).toHaveBeenCalledWith({
-      where: { status: "SENDING", sentAt: { lt: new Date(NOW.getTime() - 300_000) } },
-      data: { status: "FAILED", error: "Status tidak pasti karena server restart" },
-    });
+    const [strings, ...params] = prismaMock.$queryRaw.mock.calls[0];
+    const sql = (strings as TemplateStringsArray).join("?");
+    expect(sql).toContain("UPDATE blast_recipients");
+    expect(sql).toContain("status = 'SENDING'");
+    expect(sql).toContain("failed_count = c.failed_count + per.n");
+    expect(params).toContainEqual(new Date(NOW.getTime() - 300_000));
   });
 });
 
 describe("runBlastTick", () => {
+  it("recovers stuck recipients every tick, before claiming campaigns", async () => {
+    prismaMock.$queryRaw.mockResolvedValueOnce([{ count: 0 }]).mockResolvedValueOnce([]);
+    await runBlastTick(deps);
+    const sqls = prismaMock.$queryRaw.mock.calls.map((c) => (c[0] as TemplateStringsArray).join("?"));
+    expect(sqls[0]).toContain("UPDATE blast_recipients");
+    expect(sqls[1]).toContain("FOR UPDATE SKIP LOCKED");
+  });
+
   it("keeps processing the next campaign when one throws", async () => {
-    prismaMock.$queryRaw.mockResolvedValue([{ id: 1 }, { id: 2 }]);
+    prismaMock.$queryRaw.mockResolvedValueOnce([{ count: 0 }]).mockResolvedValueOnce([{ id: 1 }, { id: 2 }]);
     prismaMock.blastCampaign.findUnique
       .mockRejectedValueOnce(new Error("db hiccup"))
       .mockResolvedValueOnce(campaign({ id: 2 }));

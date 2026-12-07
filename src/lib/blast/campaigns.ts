@@ -113,11 +113,21 @@ export async function createCampaign(userId: string, input: CampaignInput): Prom
       const existingByPhone = new Map(existing.map((c) => [c.phoneNumber, c]));
 
       // Existing leads: only fill a missing name. Never touch handlingStatus or lead fields.
-      for (const r of recipients) {
+      // One statement: per-row updates for up to 1000 leads would exceed the transaction timeout.
+      const fills = recipients.flatMap((r) => {
         const c = existingByPhone.get(r.phone);
-        if (c && !c.customerName && r.name) {
-          await tx.contact.update({ where: { id: c.id }, data: { customerName: r.name } });
-        }
+        return c && !c.customerName && r.name ? [{ id: c.id, name: r.name }] : [];
+      });
+      if (fills.length > 0) {
+        const ids = fills.map((f) => f.id);
+        const names = fills.map((f) => f.name);
+        await tx.$executeRaw`
+          UPDATE contacts c
+             SET customer_name = v.name
+            FROM unnest(${ids}::bigint[], ${names}::text[]) AS v(id, name)
+           WHERE c.id = v.id
+             AND c.user_id = ${userId}
+             AND (c.customer_name IS NULL OR c.customer_name = '')`;
       }
 
       const fresh = recipients.filter((r) => !existingByPhone.has(r.phone));
@@ -318,13 +328,35 @@ export async function applyCampaignAction(userId: string, id: number, action: Ca
   }
 }
 
-export async function deleteCampaign(userId: string, id: number) {
+/**
+ * A finished campaign is kept for 3 days: its SENT rows feed the daily quota and the
+ * Auto Follow-Up guard, so deleting it earlier would weaken both anti-ban rules.
+ */
+export const DELETE_AFTER_MS = 3 * 24 * 60 * 60_000;
+
+export async function deleteCampaign(userId: string, id: number, now: Date = new Date()) {
   const res = await prisma.blastCampaign.deleteMany({
-    where: { id, userId, status: { in: [CAMPAIGN_STATUS.COMPLETED, CAMPAIGN_STATUS.CANCELLED] } },
+    where: {
+      id,
+      userId,
+      status: { in: [CAMPAIGN_STATUS.COMPLETED, CAMPAIGN_STATUS.CANCELLED] },
+      finishedAt: { lt: new Date(now.getTime() - DELETE_AFTER_MS) },
+    },
   });
-  if (res.count === 0) {
-    throw new BlastError(409, "Hanya kampanye yang selesai atau dibatalkan yang bisa dihapus.");
+  if (res.count > 0) return;
+
+  const c = await prisma.blastCampaign.findFirst({
+    where: { id, userId },
+    select: { status: true, finishedAt: true },
+  });
+  if (!c) throw new BlastError(404, "Kampanye tidak ditemukan.");
+  if (c.status === CAMPAIGN_STATUS.COMPLETED || c.status === CAMPAIGN_STATUS.CANCELLED) {
+    throw new BlastError(
+      409,
+      "Kampanye baru bisa dihapus 3 hari setelah selesai, karena laporannya dipakai untuk batas kirim harian dan jeda Auto Follow-Up."
+    );
   }
+  throw new BlastError(409, "Hanya kampanye yang selesai atau dibatalkan yang bisa dihapus.");
 }
 
 export async function getCampaignRecipientsForExport(userId: string, id: number) {

@@ -558,7 +558,9 @@ export function extractWahaMessageId(idVal: any): string {
 export async function sendText(
   chatId: string,
   text: string,
-  session: string = DEFAULT_SESSION
+  session: string = DEFAULT_SESSION,
+  /** lidFallback:false — never retry to @lid (blast: one attempt, never two delivered copies). */
+  opts: { lidFallback?: boolean } = {}
 ): Promise<{ success: boolean; messageId?: string; error?: string }> {
   try {
     const { baseUrl, headers } = await getWahaConnection();
@@ -579,7 +581,7 @@ export async function sendText(
     });
 
     // Fallback: If sending to @c.us failed with 500/bad request, try @lid
-    if (!res.ok && formattedChatId.endsWith("@c.us")) {
+    if (!res.ok && opts.lidFallback !== false && formattedChatId.endsWith("@c.us")) {
       const lidCandidate = formattedChatId.replace(/@c\.us$/, "@lid");
       try {
         const retryRes = await fetch(`${baseUrl}/api/sendText`, {

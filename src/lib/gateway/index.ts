@@ -74,10 +74,10 @@ export async function resolveUserGatewayConfig(
 export async function gatewaySendText(
   to: string,
   text: string,
-  options?: { userId?: string; sessionId?: string; gatewayType?: GatewayType }
+  options?: { userId?: string; sessionId?: string; gatewayType?: GatewayType; lidFallback?: boolean }
 ) {
   const { adapter, config } = await resolveUserGatewayConfig(options);
-  return await adapter.sendText(to, text, config);
+  return await adapter.sendText(to, text, config, { lidFallback: options?.lidFallback });
 }
 
 /**

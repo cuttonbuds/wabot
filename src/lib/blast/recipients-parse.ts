@@ -11,7 +11,8 @@ export type InvalidRow = { row: number; raw: string; reason: string };
 export type ParseResult = { valid: DraftRecipient[]; invalid: InvalidRow[] };
 
 const NAME_HEADER = /^(nama|name|nama_lengkap|customer_name)$/;
-const PHONE_HEADER = /^(nomor|no|no_?hp|nomor_?hp|no_?wa|nomor_?wa|phone|telepon|whatsapp|wa|hp)$/;
+// Bare "no" is left out on purpose: in Indonesian sheets it is the row-number column.
+const PHONE_HEADER = /^(nomor|no_?hp|nomor_?hp|no_?wa|nomor_?wa|phone|telepon|whatsapp|wa|hp)$/;
 
 const cell = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const headerKey = (v: unknown) => cell(v).toLowerCase().replace(/[\s.-]+/g, "_");

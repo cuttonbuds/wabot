@@ -43,7 +43,7 @@ export interface IGatewayAdapter {
   type: GatewayType;
   getStatus(config: GatewayConfig): Promise<GatewayStatusResult>;
   getQr(config: GatewayConfig): Promise<GatewayQrResult | null>;
-  sendText(to: string, text: string, config: GatewayConfig): Promise<SendResult>;
+  sendText(to: string, text: string, config: GatewayConfig, opts?: { lidFallback?: boolean }): Promise<SendResult>;
   sendImage?(to: string, file: GatewayImageFile, caption: string, config: GatewayConfig): Promise<SendResult>;
   checkNumberExists?(phone: string, config: GatewayConfig): Promise<NumberCheckResult>;
   sendSeen?(to: string, messageId?: string, config?: GatewayConfig): Promise<void>;

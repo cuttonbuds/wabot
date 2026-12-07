@@ -24,7 +24,13 @@ type CampaignSummary = {
   failedCount: number;
   nextSendAt: string;
   createdAt: string;
+  finishedAt: string | null;
 };
+
+/** Mirrors the server rule: finished campaigns are kept 3 days (daily quota + follow-up guard). */
+const DELETE_AFTER_MS = 3 * 24 * 60 * 60_000;
+const canDelete = (c: CampaignSummary) =>
+  c.finishedAt !== null && Date.now() - new Date(c.finishedAt).getTime() > DELETE_AFTER_MS;
 
 export default function BlastListPage() {
   const [campaigns, setCampaigns] = useState<CampaignSummary[] | null>(null);
@@ -130,7 +136,9 @@ export default function BlastListPage() {
                 <button
                   type="button"
                   onClick={() => remove(c.id)}
-                  className="p-1.5 rounded-[8px] text-[#999999] hover:text-red-600 hover:bg-red-50"
+                  disabled={!canDelete(c)}
+                  title={canDelete(c) ? "Hapus kampanye" : "Bisa dihapus 3 hari setelah selesai"}
+                  className="p-1.5 rounded-[8px] text-[#999999] hover:text-red-600 hover:bg-red-50 disabled:opacity-40 disabled:hover:text-[#999999] disabled:hover:bg-transparent disabled:cursor-not-allowed"
                   aria-label="Hapus kampanye"
                 >
                   <Trash2 className="w-4 h-4" />

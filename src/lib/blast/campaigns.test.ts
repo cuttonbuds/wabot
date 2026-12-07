@@ -5,6 +5,7 @@ const { prismaMock, tx, getWahaCapabilities } = vi.hoisted(() => {
     contact: { findMany: vi.fn(), createMany: vi.fn(), update: vi.fn() },
     blastCampaign: { create: vi.fn() },
     blastRecipient: { createMany: vi.fn() },
+    $executeRaw: vi.fn(),
   };
   const prismaMock = {
     blastCampaign: {
@@ -28,6 +29,7 @@ import {
   applyCampaignAction,
   buildCampaignCsv,
   createCampaign,
+  deleteCampaign,
   validateCampaignInput,
   type CampaignInput,
 } from "./campaigns";
@@ -107,6 +109,11 @@ describe("createCampaign", () => {
     tx.blastCampaign.create.mockResolvedValue({ id: 42 });
   });
 
+  it("tanpa kontak lama bernama kosong: tidak ada UPDATE", async () => {
+    await createCampaign("u1", baseInput());
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+  });
+
   it("menolak bila masih ada kampanye aktif (409) tanpa transaksi", async () => {
     prismaMock.blastCampaign.count.mockResolvedValue(1);
     const err = await createCampaign("u1", baseInput()).catch((e) => e);
@@ -151,11 +158,15 @@ describe("createCampaign", () => {
       })
     );
     expect(res).toEqual({ id: 42 });
-    expect(tx.contact.update).toHaveBeenCalledTimes(1);
-    expect(tx.contact.update).toHaveBeenCalledWith({ where: { id: 2 }, data: { customerName: "Budi" } });
-    for (const call of tx.contact.update.mock.calls) {
-      expect(call[0].data).not.toHaveProperty("handlingStatus");
-    }
+    // One batched statement (1000 per-row updates would blow the 30s transaction timeout).
+    expect(tx.contact.update).not.toHaveBeenCalled();
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    const [strings, ...params] = tx.$executeRaw.mock.calls[0];
+    const sql = (strings as TemplateStringsArray).join("?");
+    expect(sql).toContain("SET customer_name = v.name");
+    expect(sql).toContain("customer_name IS NULL OR c.customer_name = ''");
+    expect(sql).not.toContain("handling_status");
+    expect(params).toEqual(expect.arrayContaining([[2], ["Budi"], "u1"]));
     expect(tx.contact.createMany).toHaveBeenCalledWith({
       data: [
         expect.objectContaining({
@@ -209,6 +220,41 @@ describe("applyCampaignAction", () => {
   it("transisi tidak valid → 409", async () => {
     prismaMock.blastCampaign.updateMany.mockResolvedValue({ count: 0 });
     await expect(applyCampaignAction("u1", 7, "cancel")).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe("deleteCampaign", () => {
+  const NOW = new Date("2026-12-07T05:00:00Z");
+
+  it("only deletes finished campaigns whose finishedAt is more than 3 days old", async () => {
+    prismaMock.blastCampaign.deleteMany.mockResolvedValue({ count: 1 });
+    await deleteCampaign("u1", 7, NOW);
+    expect(prismaMock.blastCampaign.deleteMany).toHaveBeenCalledWith({
+      where: {
+        id: 7,
+        userId: "u1",
+        status: { in: ["COMPLETED", "CANCELLED"] },
+        finishedAt: { lt: new Date("2026-12-04T05:00:00Z") },
+      },
+    });
+  });
+
+  it("refuses a campaign finished within 3 days with a message explaining why", async () => {
+    prismaMock.blastCampaign.deleteMany.mockResolvedValue({ count: 0 });
+    prismaMock.blastCampaign.findFirst.mockResolvedValue({
+      status: "CANCELLED",
+      finishedAt: new Date("2026-12-06T05:00:00Z"),
+    });
+    await expect(deleteCampaign("u1", 7, NOW)).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining("3 hari"),
+    });
+  });
+
+  it("returns 404 for a campaign the user does not own", async () => {
+    prismaMock.blastCampaign.deleteMany.mockResolvedValue({ count: 0 });
+    prismaMock.blastCampaign.findFirst.mockResolvedValue(null);
+    await expect(deleteCampaign("u1", 7, NOW)).rejects.toMatchObject({ status: 404 });
   });
 });
 

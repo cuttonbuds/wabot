@@ -82,9 +82,14 @@ export class WahaGatewayAdapter implements IGatewayAdapter {
     };
   }
 
-  async sendText(to: string, text: string, config: GatewayConfig): Promise<SendResult> {
+  async sendText(
+    to: string,
+    text: string,
+    config: GatewayConfig,
+    opts?: { lidFallback?: boolean }
+  ): Promise<SendResult> {
     const sessionName = config.sessionId || process.env.WAHA_SESSION_NAME || "default";
-    return await wahaSendText(to, text, sessionName);
+    return await wahaSendText(to, text, sessionName, opts);
   }
 
   async sendImage(

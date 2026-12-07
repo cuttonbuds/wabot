@@ -9,6 +9,18 @@ describe("parseRecipientRows", () => {
     ]);
     expect(r.invalid).toEqual([{ row: 4, raw: "abc", reason: expect.any(String) }]);
   });
+  it("kolom nomor urut 'No' tidak dianggap kolom telepon", () => {
+    const r = parseRecipientRows([
+      ["No", "Nama", "No HP"],
+      [1, "Budi", "081234567890"],
+      [2, "Siti", "+62 812 3456 7891"],
+    ]);
+    expect(r.valid.map((v) => [v.phone, v.name])).toEqual([
+      ["6281234567890", "Budi"],
+      ["6281234567891", "Siti"],
+    ]);
+    expect(r.invalid).toEqual([]);
+  });
   it("tanpa header: kolom tunggal dianggap nomor", () => {
     const r = parseRecipientRows([["08123456789"], ["628987654321"]]);
     expect(r.valid.map((v) => v.phone)).toEqual(["628123456789", "628987654321"]);

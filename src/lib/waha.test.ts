@@ -15,6 +15,7 @@ import {
   getServerVersion,
   getWahaConnection,
   sendImage,
+  sendText,
   syncWahaWebhookConfig,
 } from "@/lib/waha";
 
@@ -141,6 +142,35 @@ describe("sendImage", () => {
         error: "Plus only",
       });
       expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("sendText", () => {
+  it("lidFallback:false — gagal tidak dicoba ulang ke @lid (blast tidak boleh terkirim dua kali)", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ message: "boom" }, { status: 500 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      expect(await sendText("628123@c.us", "Halo", "s1", { lidFallback: false })).toEqual({
+        success: false,
+        error: "boom",
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("default tetap mencoba ulang ke @lid (perilaku chat lama)", async () => {
+    const fetchMock = vi.fn(async (_u: string, _init?: RequestInit) =>
+      Response.json({ message: "boom" }, { status: 500 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await sendText("628123@c.us", "Halo", "s1");
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(String(fetchMock.mock.calls[1][1]!.body)).chatId).toBe("628123@lid");
     } finally {
       vi.unstubAllGlobals();
     }

@@ -41,6 +41,7 @@ const STUCK_MS = 5 * 60_000;
 const STATUS_RETRY_MS = 5 * 60_000;
 const MAX_CONSECUTIVE_FAILURES = 5;
 const DAY_MS = 24 * 60 * 60_000;
+const STUCK_ERROR = "Status tidak pasti (pengiriman terputus)";
 
 const PAUSE_REASON = {
   inactive: "Akun nonaktif",
@@ -62,13 +63,31 @@ async function scheduleNext(id: number, at: Date) {
   await prisma.blastCampaign.update({ where: { id }, data: { nextSendAt: at } });
 }
 
+/**
+ * Marks recipients stuck in SENDING (process killed or DB error mid-send) as FAILED and adds
+ * them to their campaign's failed_count, in one statement. Runs every tick: a fast restart
+ * must not leave a row "Mengirim" forever. Never re-sends: the outcome is unknown.
+ */
 export async function recoverStuckRecipients(d?: Partial<WorkerDeps>): Promise<number> {
   const { now } = withDeps(d);
-  const res = await prisma.blastRecipient.updateMany({
-    where: { status: RECIPIENT_STATUS.SENDING, sentAt: { lt: new Date(now().getTime() - STUCK_MS) } },
-    data: { status: RECIPIENT_STATUS.FAILED, error: "Status tidak pasti karena server restart" },
-  });
-  return res.count;
+  const cutoff = new Date(now().getTime() - STUCK_MS);
+  const rows = await prisma.$queryRaw<{ count: number | bigint | null }[]>`
+    WITH stuck AS (
+      UPDATE blast_recipients
+         SET status = 'FAILED', error = ${STUCK_ERROR}
+       WHERE status = 'SENDING' AND sent_at < ${cutoff}::timestamptz
+      RETURNING campaign_id
+    ), per AS (
+      SELECT campaign_id, count(*)::int AS n FROM stuck GROUP BY campaign_id
+    ), upd AS (
+      UPDATE blast_campaigns c
+         SET failed_count = c.failed_count + per.n
+        FROM per
+       WHERE c.id = per.campaign_id
+      RETURNING per.n
+    )
+    SELECT COALESCE(SUM(n), 0)::int AS count FROM upd`;
+  return Number(rows[0]?.count ?? 0);
 }
 
 /**
@@ -202,7 +221,7 @@ export async function processCampaign(campaignId: number, d?: Partial<WorkerDeps
             text,
             { userId: c.userId }
           )
-        : await gatewaySendText(chatId, text, { userId: c.userId });
+        : await gatewaySendText(chatId, text, { userId: c.userId, lidFallback: false });
   } catch (err) {
     result = { success: false, error: err instanceof Error ? err.message : "Gagal mengirim pesan" };
   }
@@ -259,6 +278,12 @@ async function recordMessage(contactId: number, text: string, wahaMessageId?: st
 
 export async function runBlastTick(d?: Partial<WorkerDeps>): Promise<void> {
   const deps = withDeps(d);
+  try {
+    const n = await recoverStuckRecipients(deps);
+    if (n > 0) console.warn(`[Blast Worker] ${n} penerima macet ditandai gagal.`);
+  } catch (err) {
+    console.error("[Blast Worker] recovery error:", err);
+  }
   const ids = await claimDueCampaigns(deps.now());
   for (const id of ids) {
     try {
@@ -291,12 +316,7 @@ export function startBlastWorker(): void {
     }
   };
 
-  recoverStuckRecipients()
-    .then((n) => n > 0 && console.warn(`[Blast Worker] ${n} penerima macet ditandai gagal.`))
-    .catch((err) => console.error("[Blast Worker] recovery error:", err))
-    .finally(() => {
-      // unref: the timer alone never keeps a process (e.g. a build worker) alive.
-      setInterval(tick, TICK_MS).unref?.();
-      console.log("[Blast Worker] aktif, cek setiap 20 detik.");
-    });
+  // unref: the timer alone never keeps a process (e.g. a build worker) alive.
+  setInterval(tick, TICK_MS).unref?.();
+  console.log("[Blast Worker] aktif, cek setiap 20 detik.");
 }
