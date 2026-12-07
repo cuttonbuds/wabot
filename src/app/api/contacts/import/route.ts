@@ -1,33 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuthUser } from "@/lib/auth-server";
+import { normalizePhoneNumber } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
-
-/**
- * Normalizes Indonesian and international phone numbers:
- * - Removes spaces, dashes, symbols
- * - Converts 08xx -> 628xx
- * - Converts 8xx (if 9+ digits) -> 628xx
- * - Leaves standard international numbers clean
- */
-function normalizePhoneNumber(rawPhone: string): string | null {
-  if (!rawPhone) return null;
-  let digits = rawPhone.toString().replace(/\D/g, "");
-  if (!digits) return null;
-
-  if (digits.startsWith("08")) {
-    digits = "62" + digits.slice(1);
-  } else if (digits.startsWith("8") && digits.length >= 9 && digits.length <= 13) {
-    digits = "62" + digits;
-  }
-
-  if (digits.length < 8 || digits.length > 20) {
-    return null;
-  }
-
-  return digits;
-}
 
 export async function POST(req: NextRequest) {
   try {
