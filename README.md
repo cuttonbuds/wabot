@@ -83,3 +83,34 @@ tidak berisi folder `scripts/` maupun `tsx`); jalankan dari checkout repo di mes
 Nilai yang ter-seed bisa dikoreksi kapan saja oleh admin di `/admin` (Server, AI, Webhook). Sebagai jaring
 pengaman, bila kode baru ter-deploy sebelum migrasi, aplikasi memakai env/default untuk pengaturan platform
 dan bot tetap memproses pesan; namun dashboard user baru bisa dipakai setelah migrasi membuat profil.
+
+## Blast Pesan (bulk message ke kontak)
+
+Menu **Blast Pesan** (`/blast`) mengirim promo ke banyak kontak (dari Leads CRM, import Excel/CSV, atau input
+manual) dengan spin text `{a|b|c}`, variabel `{{nama}}`, generate copywriting via AI, dan gambar opsional.
+Nomor baru otomatis masuk Leads CRM, jadi balasan penerima langsung dilayani bot AI.
+
+Pengiriman dijalankan worker di dalam server Next.js (`src/instrumentation.ts` → `src/lib/blast/worker.ts`),
+bukan oleh browser: kampanye tetap jalan walau halaman ditutup dan otomatis lanjut setelah restart/deploy.
+Pengaman anti-banned: jeda acak 1–30 menit, jam kirim (WIB), batas pesan per hari per akun, simulasi mengetik,
+cek nomor terdaftar, satu kampanye aktif per akun, dan berhenti otomatis setelah 5 kegagalan berturut-turut.
+Kontak yang sedang menunggu giliran blast, atau baru diblast dalam 3 hari dan belum membalas, dilewati oleh
+Auto Follow-Up.
+
+### Deploy
+
+1. Jalankan migrasi **sebelum** deploy (aman diulang, hanya membuat tabel baru):
+   `npm run db:migrate-blast` dengan `DATABASE_URL` produksi.
+2. Deploy. Di production worker aktif otomatis.
+
+### Environment
+
+- `BLAST_WORKER_ENABLED`: `false` mematikan worker. Di luar production (mis. `npm run dev`) worker **mati
+  secara default** supaya mesin developer yang memakai database bersama tidak ikut mengirim kampanye; set
+  `true` untuk mengujinya secara lokal.
+
+### Catatan
+
+- Kirim gambar butuh **WAHA Plus**. Edisi WAHA dideteksi otomatis; di edisi Core opsi gambar disembunyikan.
+- Aman dijalankan dengan lebih dari satu replika (kampanye dikunci dengan `FOR UPDATE SKIP LOCKED`), tapi satu
+  replika sudah cukup.
