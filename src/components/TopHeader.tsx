@@ -15,6 +15,7 @@ export const USER_PAGE_INFO: PageInfoMap = {
   "/inbox": { title: "Live Chat", desc: "Pantau dan ambil alih percakapan calon siswa" },
   "/contacts": { title: "Leads CRM", desc: "Direktori calon siswa dan tahapan konversi" },
   "/broadcast": { title: "Broadcast Grup", desc: "Kirim pesan ke beberapa grup WhatsApp" },
+  "/blast": { title: "Blast Pesan", desc: "Kirim promo massal ke kontak dengan jeda anti-banned" },
   "/automation": { title: "Auto Follow-Up", desc: "Aturan follow-up otomatis untuk prospek tidak aktif" },
   "/ai-settings": { title: "AI Knowledge", desc: "Persona bot dan materi pengetahuan bisnis" },
   "/simulator": { title: "Simulator", desc: "Uji alur pipeline bot tanpa WhatsApp sungguhan" },
@@ -31,7 +32,12 @@ export const ADMIN_PAGE_INFO: PageInfoMap = {
 
 export default function TopHeader({ onOpenMobileMenu, pageInfo }: TopHeaderProps) {
   const pathname = usePathname();
-  const page = pageInfo[pathname] || pageInfo["/"] || Object.values(pageInfo)[0];
+  // Exact match first, then the longest parent path (e.g. /blast/12 → /blast).
+  const parentKey = Object.keys(pageInfo)
+    .filter((k) => k !== "/" && pathname.startsWith(k + "/"))
+    .sort((a, b) => b.length - a.length)[0];
+  const page =
+    pageInfo[pathname] || (parentKey && pageInfo[parentKey]) || pageInfo["/"] || Object.values(pageInfo)[0];
 
   return (
     <header className="h-14 bg-white border-b border-[#e8e8eb] px-3 sm:px-6 flex items-center gap-3 sticky top-0 z-30 shrink-0">

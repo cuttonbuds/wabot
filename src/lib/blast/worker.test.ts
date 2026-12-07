@@ -59,7 +59,7 @@ function campaignNextSendAt(): Date | undefined {
 beforeEach(() => {
   vi.clearAllMocks();
   prismaMock.blastCampaign.findUnique.mockResolvedValue(campaign());
-  prismaMock.blastCampaign.update.mockImplementation(async (a: any) => ({
+  prismaMock.blastCampaign.update.mockImplementation(async (a: { data?: { consecutiveFailures?: { increment?: number } } }) => ({
     ...campaign(),
     consecutiveFailures: a.data?.consecutiveFailures?.increment ? 1 : 0,
   }));

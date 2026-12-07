@@ -16,6 +16,7 @@ import {
   Zap,
   Users,
   Megaphone,
+  Send,
   LogOut,
   X,
 } from "lucide-react";
@@ -31,6 +32,7 @@ const NAV_ITEMS = [
   { href: "/inbox", label: "Live Chat", icon: MessageSquare },
   { href: "/contacts", label: "Leads CRM", icon: Users },
   { href: "/broadcast", label: "Broadcast Grup", icon: Megaphone },
+  { href: "/blast", label: "Blast Pesan", icon: Send },
   { href: "/automation", label: "Auto Follow-Up", icon: Zap },
   { href: "/ai-settings", label: "AI Knowledge", icon: Sparkles },
   { href: "/simulator", label: "Simulator", icon: PlayCircle },
@@ -128,7 +130,8 @@ export default function Sidebar({ isMobileOpen = false, onClose, businessName }:
         <nav className="flex-1 py-3 px-2.5 space-y-0.5 overflow-y-auto">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const isActive = pathname === item.href;
+            const isActive =
+              pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href + "/"));
             return (
               <Link
                 key={item.href}

@@ -37,7 +37,7 @@ describe("generateBlastCopy", () => {
   });
 
   it("membuang pembungkus ``` dan memakai Knowledge Base di prompt", async () => {
-    const fetchMock = vi.fn(async (_u: string, _i?: RequestInit) =>
+    const fetchMock = vi.fn<(u: string, i?: RequestInit) => Promise<Response>>(async () =>
       aiReply("```\n{Halo|Hai} {{nama}}, promo!\n```")
     );
     vi.stubGlobal("fetch", fetchMock);
