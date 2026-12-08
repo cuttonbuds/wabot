@@ -23,7 +23,26 @@ import {
   AlertTriangle,
   Loader2,
   UserCheck,
+  Play,
+  XCircle,
 } from "lucide-react";
+
+const POLL_MS = 10000;
+
+type SessionAction = "start" | "stop" | "restart" | "qr" | "check_me";
+
+/** QR to show for a session response: a fresh one only while WAHA waits for a scan. */
+function qrFromResponse(data: {
+  session?: { status?: string } | null;
+  qr?: string | null;
+  qrUrl?: string | null;
+}): string | null {
+  if (data?.session?.status !== "SCAN_QR") return null;
+  if (data.qr) return data.qr;
+  // QR fetch failed server-side: load it through the proxy, cache-busted so the
+  // browser never reuses an earlier image.
+  return data.qrUrl ? `${data.qrUrl}&t=${Date.now()}` : null;
+}
 
 export default function GatewayPage() {
   const [session, setSession] = useState<any>(null);
@@ -33,6 +52,12 @@ export default function GatewayPage() {
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const [pendingAction, setPendingAction] = useState<SessionAction | null>(null);
+  const [actionMessage, setActionMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  // Every fetch/action takes a ticket; only the latest one may update the UI, so a
+  // slow background poll can never overwrite the result of a newer action.
+  const requestSeq = useRef(0);
+  const actionInFlight = useRef(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [wahaOnline, setWahaOnline] = useState<boolean | null>(null);
 
@@ -41,7 +66,7 @@ export default function GatewayPage() {
   // QR Code state
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [qrLoading, setQrLoading] = useState(false);
-  const [countdown, setCountdown] = useState<number>(20);
+  const [countdown, setCountdown] = useState<number>(POLL_MS / 1000);
 
   // Test Sender State
   const [targetPhone, setTargetPhone] = useState("6281278901234");
@@ -53,12 +78,17 @@ export default function GatewayPage() {
 
   // 1. Fetch active session from server for current authenticated user
   const fetchSession = async (isSilent = false) => {
+    // Background polls wait while a session action runs; its response is newer.
+    if (isSilent && actionInFlight.current) return;
     if (!isSilent) setActionLoading(true);
+    const ticket = ++requestSeq.current;
     try {
       const url = "/api/waha/session";
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: "no-store" });
+      if (ticket !== requestSeq.current) return;
       if (res.ok) {
         const data = await res.json();
+        if (ticket !== requestSeq.current) return;
         setSession(data.session);
         setMeInfo(data.me || null);
         if (data.webhookUrl) setServerWebhookUrl(data.webhookUrl);
@@ -70,16 +100,8 @@ export default function GatewayPage() {
           setFormInitialized(true);
         }
 
-        // QR Code Handling
-        if (data.session?.status === "SCAN_QR" || data.session?.status === "DISCONNECTED") {
-          if (data.qr) {
-            setQrCode(data.qr);
-          } else if (data.qrUrl) {
-            setQrCode(data.qrUrl);
-          }
-        } else if (data.session?.status === "CONNECTED") {
-          setQrCode(null);
-        }
+        setQrCode(qrFromResponse(data));
+        setCountdown(POLL_MS / 1000);
       } else {
         setWahaOnline(false);
       }
@@ -88,16 +110,16 @@ export default function GatewayPage() {
       setWahaOnline(false);
     } finally {
       setLoading(false);
-      if (!isSilent) setActionLoading(false);
+      if (!isSilent && ticket === requestSeq.current) setActionLoading(false);
     }
   };
 
-  // 2. Countdown timer for QR refresh UI (visual only)
+  // 2. Countdown to the next status poll (reset by every fetch), shown under the QR
   useEffect(() => {
     if (session?.status !== "SCAN_QR") return;
 
     const timer = setInterval(() => {
-      setCountdown((prev) => (prev <= 1 ? 20 : prev - 1));
+      setCountdown((prev) => (prev <= 1 ? 1 : prev - 1));
     }, 1000);
 
     return () => clearInterval(timer);
@@ -110,7 +132,7 @@ export default function GatewayPage() {
     const silent = hasLoadedOnce.current;
     hasLoadedOnce.current = true;
     return fetchSession(silent);
-  }, 10000);
+  }, POLL_MS);
 
   // Update Bot Session Name
   const handleUpdateSessionName = async (newName: string) => {
@@ -136,9 +158,24 @@ export default function GatewayPage() {
     }
   };
 
-  const handleSessionAction = async (action: string) => {
+  const handleSessionAction = async (action: SessionAction) => {
+    if (
+      action === "stop" &&
+      !confirm("Hentikan sesi WhatsApp? Bot tidak akan menerima atau membalas pesan sampai sesi di-Start lagi.")
+    ) {
+      return;
+    }
+
+    const ticket = ++requestSeq.current;
+    actionInFlight.current = true;
     setActionLoading(true);
-    setCountdown(20);
+    setPendingAction(action);
+    setActionMessage(null);
+    if (action === "start" || action === "restart") {
+      // Drop the old QR at once; the new one comes from this action's response.
+      setQrCode(null);
+      setSession((prev: { status?: string } | null) => (prev ? { ...prev, status: "STARTING" } : prev));
+    }
     try {
       const res = await fetch("/api/waha/session", {
         method: "POST",
@@ -146,33 +183,32 @@ export default function GatewayPage() {
         body: JSON.stringify({ action }),
       });
       const data = await res.json();
+      if (ticket !== requestSeq.current) return;
       if (res.ok) {
         setSession(data.session);
         setMeInfo(data.me || null);
         if (data.webhookUrl) setServerWebhookUrl(data.webhookUrl);
-        if (data.qr) {
-          setQrCode(data.qr);
-        } else if (action === "start" || action === "restart" || action === "qr") {
-          setQrCode(
-            data.qrUrl ||
-              `/api/waha/qr?session=${encodeURIComponent(data.session.id)}&t=${Date.now()}`
-          );
-        } else {
-          setQrCode(null);
-        }
+        setQrCode(qrFromResponse(data));
+        setCountdown(POLL_MS / 1000);
+        if (data.message) setActionMessage({ ok: true, text: data.message });
       } else {
-        alert(data.error || "Aksi sesi gagal dijalankan.");
+        setActionMessage({ ok: false, text: data.error || "Aksi sesi gagal dijalankan." });
       }
     } catch (e: any) {
       console.error(e);
-      alert(e.message || "Gagal menghubungi server WAHA.");
+      if (ticket === requestSeq.current) {
+        setActionMessage({ ok: false, text: e.message || "Gagal menghubungi server WAHA." });
+      }
     } finally {
-      setActionLoading(false);
+      actionInFlight.current = false;
+      if (ticket === requestSeq.current) {
+        setActionLoading(false);
+        setPendingAction(null);
+      }
     }
   };
 
   const handleRefreshQr = async () => {
-    setCountdown(20);
     setQrLoading(true);
     await handleSessionAction("qr");
     setQrLoading(false);
@@ -306,6 +342,8 @@ export default function GatewayPage() {
                     ? "bg-amber-50 text-amber-700 border-amber-200 animate-pulse"
                     : session?.status === "STARTING"
                     ? "bg-blue-50 text-blue-700 border-blue-200 animate-pulse"
+                    : session?.status === "FAILED"
+                    ? "bg-rose-50 text-rose-700 border-rose-300"
                     : "bg-rose-50 text-rose-700 border-rose-200"
                 }`}
               >
@@ -324,10 +362,15 @@ export default function GatewayPage() {
                     <Loader2 className="w-3.5 h-3.5 text-blue-600 animate-spin" />
                     <span>MEMULAI SESI...</span>
                   </>
+                ) : session?.status === "FAILED" ? (
+                  <>
+                    <XCircle className="w-3.5 h-3.5 text-rose-600" />
+                    <span>FAILED</span>
+                  </>
                 ) : (
                   <>
                     <WifiOff className="w-3.5 h-3.5 text-rose-600" />
-                    <span>DISCONNECTED</span>
+                    <span>STOPPED</span>
                   </>
                 )}
               </span>
@@ -423,6 +466,27 @@ export default function GatewayPage() {
                   Menghubungkan ke service WAHA backend.
                 </p>
               </div>
+            ) : session?.status === "FAILED" ? (
+              <div className="w-64 h-64 bg-rose-50/60 border-2 border-dashed border-rose-300 rounded-[20px] flex flex-col items-center justify-center p-6 text-center space-y-3">
+                <XCircle className="w-10 h-10 text-rose-500" />
+                <div className="font-bold text-[13.5px] text-rose-900">Sesi WAHA Gagal</div>
+                <p className="text-[11.5px] text-rose-700">
+                  QR kedaluwarsa karena tidak di-scan, atau engine WAHA error. Klik <strong>Restart Sesi</strong> untuk
+                  mendapatkan QR baru.
+                </p>
+              </div>
+            ) : session?.status !== "SCAN_QR" ? (
+              <div className="w-64 h-64 bg-[#f6f6f7] border-2 border-dashed border-[#d0d0d6] rounded-[20px] flex flex-col items-center justify-center p-6 text-center space-y-3">
+                <Power className="w-10 h-10 text-[#999]" />
+                <div className="font-bold text-[13.5px] text-[#1b1b20]">
+                  {session ? "Sesi Dihentikan" : "Memuat Status Sesi..."}
+                </div>
+                <p className="text-[11.5px] text-[#666]">
+                  {session
+                    ? "Klik Start Sesi untuk menyalakan sesi dan menampilkan QR code."
+                    : "Mengambil status sesi dari WAHA."}
+                </p>
+              </div>
             ) : (
               <div className="w-full flex flex-col items-center space-y-3.5">
                 {/* QR Box with Scanner Frame Accent */}
@@ -456,7 +520,7 @@ export default function GatewayPage() {
                 <div className="flex items-center justify-between w-full max-w-[240px] px-1 text-[11.5px]">
                   <span className="text-gray-500 flex items-center gap-1.5 font-medium">
                     <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping inline-block" />
-                    <span>Auto-refresh:</span>
+                    <span>Cek ulang:</span>
                     <strong className="font-mono text-gray-800 bg-gray-100 px-1.5 py-0.5 rounded">
                       {countdown}s
                     </strong>
@@ -494,66 +558,94 @@ export default function GatewayPage() {
             )}
           </div>
 
-          {/* Session Action Buttons */}
+          {/* Session Action Buttons (shown according to the session status) */}
           <div className="flex flex-wrap items-center justify-center gap-2.5 w-full pt-1">
-            <button
-              type="button"
-              onClick={() => handleSessionAction("check_me")}
-              disabled={actionLoading}
-              className="btn-outline !text-[12px] !py-2 !px-3"
-              title="Cek profil akun WhatsApp terhubung"
-            >
-              <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Cek Info Akun (/me)</span>
-            </button>
-            {session?.status === "CONNECTED" ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleSessionAction("restart")}
-                  disabled={actionLoading}
-                  className="btn-outline !text-[12.5px] !py-2 !px-3"
-                  title="Putuskan koneksi dan minta QR baru"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Restart Sesi & Ambil QR Baru</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSessionAction("stop")}
-                  disabled={actionLoading}
-                  className="btn-secondary !text-[12.5px] !py-2 !px-3"
-                  title="Hentikan koneksi sesi WAHA"
-                >
+            {(session?.status === "DISCONNECTED" || !session?.status) && (
+              <button
+                type="button"
+                onClick={() => handleSessionAction("start")}
+                disabled={actionLoading || !session}
+                className="btn-primary !text-[12.5px] !py-2 !px-3.5 shadow-sm"
+                title="Nyalakan sesi WAHA"
+              >
+                {pendingAction === "start" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Play className="w-3.5 h-3.5" />
+                )}
+                <span>Start Sesi</span>
+              </button>
+            )}
+
+            {(session?.status === "CONNECTED" ||
+              session?.status === "SCAN_QR" ||
+              session?.status === "STARTING" ||
+              session?.status === "FAILED") && (
+              <button
+                type="button"
+                onClick={() => handleSessionAction("restart")}
+                disabled={actionLoading}
+                className={`${
+                  session?.status === "FAILED" || session?.status === "SCAN_QR"
+                    ? "btn-primary shadow-sm"
+                    : "btn-outline"
+                } !text-[12.5px] !py-2 !px-3.5`}
+                title={
+                  session?.status === "CONNECTED"
+                    ? "Restart sesi tanpa logout (bot offline sebentar)"
+                    : "Restart sesi dan ambil QR code baru"
+                }
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${pendingAction === "restart" ? "animate-spin" : ""}`} />
+                <span>{session?.status === "CONNECTED" ? "Restart Sesi" : "Restart Sesi & QR Baru"}</span>
+              </button>
+            )}
+
+            {(session?.status === "CONNECTED" ||
+              session?.status === "SCAN_QR" ||
+              session?.status === "STARTING" ||
+              session?.status === "FAILED") && (
+              <button
+                type="button"
+                onClick={() => handleSessionAction("stop")}
+                disabled={actionLoading}
+                className="btn-secondary !text-[12.5px] !py-2 !px-3"
+                title="Hentikan sesi WAHA"
+              >
+                {pendingAction === "stop" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
                   <Power className="w-3.5 h-3.5" />
-                  <span>Stop Sesi</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleSessionAction("restart")}
-                  disabled={actionLoading}
-                  className="btn-primary !text-[12.5px] !py-2 !px-3.5 shadow-sm"
-                  title="Minta QR Code baru dari WAHA"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Minta QR Baru (Restart)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSessionAction("connected_sim")}
-                  disabled={actionLoading}
-                  className="btn-outline !text-[12.5px] !py-2 !px-3 text-emerald-700 hover:text-emerald-800"
-                  title="Set status ke Connected untuk mode pengujian lokal"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Set Connected (Simulasi)</span>
-                </button>
-              </>
+                )}
+                <span>Stop Sesi</span>
+              </button>
+            )}
+
+            {session?.status === "CONNECTED" && (
+              <button
+                type="button"
+                onClick={() => handleSessionAction("check_me")}
+                disabled={actionLoading}
+                className="btn-outline !text-[12px] !py-2 !px-3"
+                title="Cek profil akun WhatsApp terhubung"
+              >
+                <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Cek Info Akun (/me)</span>
+              </button>
             )}
           </div>
+
+          {actionMessage && (
+            <div
+              className={`w-full text-left text-[12px] px-3 py-2 rounded-[10px] border ${
+                actionMessage.ok
+                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                  : "bg-rose-50 text-rose-800 border-rose-200"
+              }`}
+            >
+              {actionMessage.text}
+            </div>
+          )}
         </div>
 
         {/* Right Col: Live Chat Message Sender & Tester (6 Cols) */}

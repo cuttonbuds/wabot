@@ -14,6 +14,40 @@ import {
   buildWebhookUrl,
 } from "@/lib/waha";
 import { requireAuthUser } from "@/lib/auth-server";
+import { mapWahaStatus, isSettledWahaStatus } from "@/lib/waha-session-state";
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Reads the session's live state from WAHA. The QR is only returned while WAHA
+ * is actually waiting for a scan, and is always freshly fetched: a QR stored
+ * earlier is never served again (that was the source of stale QR codes).
+ * `status` is null when WAHA did not answer with a known status.
+ */
+async function readLiveState(sessionId: string) {
+  const info = await getWahaSession(sessionId);
+  const status = mapWahaStatus(info?.status);
+  let me: Record<string, unknown> | null = null;
+  let qr: string | null = null;
+  if (status === "CONNECTED") {
+    me = info?.me || (await getWahaMe(sessionId));
+  } else if (status === "SCAN_QR") {
+    const qrData = await getWahaQr(sessionId);
+    qr = qrData?.dataUrl || null;
+  }
+  return { status, wahaStatus: (info?.status as string | undefined) ?? null, me, qr };
+}
+
+/** Waits (bounded) until WAHA leaves STARTING after a start/restart/stop. */
+async function waitUntilSettled(sessionId: string, timeoutMs = 9000) {
+  await sleep(800);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const info = await getWahaSession(sessionId);
+    if (isSettledWahaStatus(info?.status)) return;
+    await sleep(1000);
+  }
+}
 
 /** Never expose server credentials of a session record to the browser. */
 function toPublicSession<T extends Record<string, any> | null>(session: T) {
@@ -89,41 +123,24 @@ export async function GET(req: NextRequest) {
       await ensureWahaSession(targetSession, webhookUrl);
     }
 
-    let meInfo = await getWahaMe(targetSession);
-    let liveQrDataUrl: string | null = null;
     const qrProxyUrl = `/api/waha/qr?session=${encodeURIComponent(targetSession)}`;
+    let meInfo: Record<string, unknown> | null = null;
+    let liveQrDataUrl: string | null = null;
+    let wahaStatus: string | null = null;
 
     try {
-      const liveInfo = await getWahaSession(targetSession);
-      let liveStatus = session.status;
+      const live = await readLiveState(targetSession);
+      meInfo = live.me;
+      liveQrDataUrl = live.qr;
+      wahaStatus = live.wahaStatus;
+      const liveStatus = live.status ?? session.status;
+      // Keep a stored QR only while the session really waits for a scan.
+      const storedQr = liveStatus === "SCAN_QR" ? liveQrDataUrl : null;
 
-      if (meInfo) {
-        liveStatus = "CONNECTED";
-      } else if (liveInfo) {
-        if (liveInfo.status === "WORKING") {
-          liveStatus = "CONNECTED";
-          if (!meInfo) meInfo = await getWahaMe(targetSession);
-        } else if (liveInfo.status === "SCAN_QR_CODE" || liveInfo.status === "SCAN_QR") {
-          liveStatus = "SCAN_QR";
-          const qrData = await getWahaQr(targetSession);
-          liveQrDataUrl = qrData?.dataUrl || qrData?.raw || null;
-        } else if (liveInfo.status === "STOPPED") {
-          liveStatus = "DISCONNECTED";
-        } else if (liveInfo.status === "STARTING") {
-          liveStatus = "STARTING";
-        }
-      }
-
-      if (
-        liveStatus !== session.status ||
-        (liveQrDataUrl && liveQrDataUrl !== session.qrCodeRaw)
-      ) {
+      if (liveStatus !== session.status || storedQr !== session.qrCodeRaw) {
         session = await prisma.waSession.update({
           where: { id: session.id },
-          data: {
-            status: liveStatus,
-            qrCodeRaw: liveQrDataUrl || (liveStatus === "CONNECTED" ? null : session.qrCodeRaw),
-          },
+          data: { status: liveStatus, qrCodeRaw: storedQr },
         });
       }
     } catch (err: any) {
@@ -133,15 +150,12 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    if (!liveQrDataUrl && session.qrCodeRaw?.startsWith("data:image")) {
-      liveQrDataUrl = session.qrCodeRaw;
-    }
-
     return NextResponse.json({
       session: toPublicSession(session),
       me: meInfo,
       qr: liveQrDataUrl,
       qrUrl: qrProxyUrl,
+      wahaStatus,
       webhookUrl,
       wahaConnected,
       gatewayConnected: wahaConnected,
@@ -238,63 +252,54 @@ export async function POST(req: NextRequest) {
         qrCodeRaw = qrData?.dataUrl || qrData?.raw || null;
         responseMsg = `Sesi Anda '${targetSession}' berhasil dibuat di WAHA. Silakan scan QR code.`;
       }
-    } else if (action === "start") {
-      const ensured = await ensureWahaSession(targetSession, webhookUrl, { syncWebhook: true });
-      if (ensured.webhookUpdated) webhookSyncNote = " Webhook & HMAC key diperbarui di WAHA.";
-      await startWahaSession(targetSession);
-      await new Promise((r) => setTimeout(r, 800));
+    } else if (action === "start" || action === "restart" || action === "stop" || action === "qr") {
+      if (action === "start") {
+        const ensured = await ensureWahaSession(targetSession, webhookUrl, { syncWebhook: true });
+        if (ensured.webhookUpdated) webhookSyncNote = " Webhook & HMAC key diperbarui di WAHA.";
+        // A freshly created session was already started by ensureWahaSession.
+        if (!ensured.created) await startWahaSession(targetSession);
+        await waitUntilSettled(targetSession);
+      } else if (action === "restart") {
+        const ensured = await ensureWahaSession(targetSession, webhookUrl, { syncWebhook: true });
+        if (ensured.webhookUpdated) {
+          // PUT /api/sessions already stopped and restarted the session with the
+          // new webhook config; a second restart would only add downtime.
+          webhookSyncNote = " Webhook & HMAC key diperbarui di WAHA.";
+        } else if (!ensured.created) {
+          await restartWahaSession(targetSession);
+        }
+        await waitUntilSettled(targetSession);
+      } else if (action === "stop") {
+        const stopRes = await stopWahaSession(targetSession);
+        if (!stopRes.success) {
+          return NextResponse.json(
+            { success: false, error: `Gagal menghentikan sesi di WAHA${stopRes.error ? `: ${stopRes.error}` : "."}` },
+            { status: 502 }
+          );
+        }
+        await waitUntilSettled(targetSession, 4000);
+      }
 
-      meInfo = await getWahaMe(targetSession);
-      if (meInfo) {
-        newStatus = "CONNECTED";
-        qrCodeRaw = null;
-        responseMsg = `Sesi bot Anda (${targetSession}) terhubung.`;
-      } else {
-        newStatus = "SCAN_QR";
-        const qrData = await getWahaQr(targetSession);
-        qrCodeRaw = qrData?.dataUrl || qrData?.raw || null;
-        responseMsg = `Sesi bot Anda (${targetSession}) dimulai. Silakan scan QR code.`;
+      const live = await readLiveState(targetSession);
+      if (!live.status) {
+        return NextResponse.json(
+          { success: false, error: "WAHA tidak mengembalikan status sesi. Periksa koneksi ke server WAHA." },
+          { status: 502 }
+        );
       }
-    } else if (action === "restart") {
-      const ensured = await ensureWahaSession(targetSession, webhookUrl, { syncWebhook: true });
-      if (ensured.webhookUpdated) {
-        // PUT /api/sessions already stopped and restarted the session with the
-        // new webhook config; a second restart would only add downtime.
-        webhookSyncNote = " Webhook & HMAC key diperbarui di WAHA.";
-      } else {
-        await restartWahaSession(targetSession);
-      }
-      await new Promise((r) => setTimeout(r, 1200));
-
-      meInfo = await getWahaMe(targetSession);
-      if (meInfo) {
-        newStatus = "CONNECTED";
-        qrCodeRaw = null;
-        responseMsg = `Sesi bot Anda (${targetSession}) terhubung.`;
-      } else {
-        newStatus = "SCAN_QR";
-        const qrData = await getWahaQr(targetSession);
-        qrCodeRaw = qrData?.dataUrl || qrData?.raw || null;
-        responseMsg = `Sesi bot Anda (${targetSession}) berhasil direstart. Silakan scan QR code baru.`;
-      }
-    } else if (action === "stop") {
-      await stopWahaSession(targetSession);
-      newStatus = "DISCONNECTED";
-      qrCodeRaw = null;
-      responseMsg = `Sesi bot Anda (${targetSession}) berhasil dihentikan.`;
-    } else if (action === "qr") {
-      const ensured = await ensureWahaSession(targetSession, webhookUrl, { syncWebhook: true });
-      if (ensured.webhookUpdated) webhookSyncNote = " Webhook & HMAC key diperbarui di WAHA.";
-      meInfo = await getWahaMe(targetSession);
-      if (meInfo) {
-        newStatus = "CONNECTED";
-        qrCodeRaw = null;
-        responseMsg = `Sesi '${targetSession}' sudah terhubung.`;
-      } else {
-        const qrData = await getWahaQr(targetSession);
-        qrCodeRaw = qrData?.dataUrl || qrData?.raw || qrCodeRaw;
-        responseMsg = "QR Code sesi Anda berhasil diperbarui.";
-      }
+      newStatus = live.status;
+      meInfo = live.me;
+      qrCodeRaw = live.status === "SCAN_QR" ? live.qr : null;
+      responseMsg =
+        live.status === "CONNECTED"
+          ? `Sesi bot Anda (${targetSession}) terhubung.`
+          : live.status === "SCAN_QR"
+          ? `Sesi bot Anda (${targetSession}) menunggu scan QR code.`
+          : live.status === "STARTING"
+          ? `Sesi bot Anda (${targetSession}) sedang dimulai...`
+          : live.status === "FAILED"
+          ? `Sesi bot Anda (${targetSession}) gagal. Klik Restart untuk mencoba lagi.`
+          : `Sesi bot Anda (${targetSession}) dihentikan.`;
     } else if (action === "check_me") {
       meInfo = await getWahaMe(targetSession);
       if (meInfo) {
@@ -334,7 +339,8 @@ export async function POST(req: NextRequest) {
       message: responseMsg + webhookSyncNote,
       session: toPublicSession(session),
       me: meInfo,
-      qr: qrCodeRaw,
+      // A QR is only meaningful while the session waits for a scan.
+      qr: newStatus === "SCAN_QR" ? qrCodeRaw : null,
       qrUrl: `/api/waha/qr?session=${encodeURIComponent(targetSession)}`,
       webhookUrl,
       activeGateway: "WAHA",

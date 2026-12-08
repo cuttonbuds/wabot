@@ -5,4 +5,5 @@ export const STATUS_STYLE: Record<string, { dot: string; label: string }> = {
   SCAN_QR: { dot: "bg-amber-500", label: "Perlu scan QR" },
   STARTING: { dot: "bg-amber-500", label: "Sesi sedang dimulai" },
   DISCONNECTED: { dot: "bg-rose-500", label: "WhatsApp terputus" },
+  FAILED: { dot: "bg-rose-500", label: "Sesi gagal, perlu restart" },
 };
