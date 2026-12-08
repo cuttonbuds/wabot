@@ -1,0 +1,131 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const findConfig = vi.fn();
+const findDocs = vi.fn();
+const getSettings = vi.fn();
+
+vi.mock("./prisma", () => ({
+  prisma: {
+    aiConfiguration: { findUnique: (...a: unknown[]) => findConfig(...a) },
+    knowledgeDocument: { findMany: (...a: unknown[]) => findDocs(...a) },
+  },
+}));
+vi.mock("./platform-settings", () => ({ getPlatformSettings: () => getSettings() }));
+
+import {
+  PROGRAM_LIST_URL,
+  generateHeuristicStructuredFallback,
+  processCustomerMessageWithAi,
+  resolveProgramInfo,
+} from "./ai-agent";
+
+const OLD_PROGRAM = /KTT|kuliah tanpa tes|kuliah-tanpa-tes/i;
+
+const SNBT_DOC = {
+  title: "Program SNBT Plus Lampung Cerdas",
+  category: "Paket_Bimbel",
+  content: "Pendampingan UTBK 6 bulan.",
+};
+const SYSTEM_PROMPT = "Kamu Kak Cerdas. Daftar di https://lampungcerdas.com/program/snbt-plus.";
+
+const contact = { id: 1, phoneNumber: "628123", userId: "u1" };
+
+describe("resolveProgramInfo", () => {
+  it("takes the package document title and the program link from the system prompt", () => {
+    expect(resolveProgramInfo(SYSTEM_PROMPT, [SNBT_DOC])).toEqual({
+      name: "Program SNBT Plus Lampung Cerdas",
+      link: "https://lampungcerdas.com/program/snbt-plus",
+    });
+  });
+
+  it("finds a link inside a knowledge document", () => {
+    const doc = { ...SNBT_DOC, content: "Link: https://lampungcerdas.com/program/snbt-plus?ref=x, ok" };
+    expect(resolveProgramInfo("", [doc]).link).toBe("https://lampungcerdas.com/program/snbt-plus?ref=x");
+  });
+
+  it("falls back to generic wording and the program list page", () => {
+    expect(resolveProgramInfo(null, [])).toEqual({
+      name: "program bimbingan Lampung Cerdas",
+      link: PROGRAM_LIST_URL,
+    });
+  });
+});
+
+describe("generateHeuristicStructuredFallback", () => {
+  const program = resolveProgramInfo(SYSTEM_PROMPT, [SNBT_DOC]);
+  const messages = [
+    "halo kak",
+    "sudah transfer kak",
+    "minta link daftar",
+    "berapa biayanya?",
+    "ada beasiswa?",
+    "mau tanya snbp dan nilai rapor",
+    "kuliah tanpa tes masih ada?",
+    "nama saya Budi dari SMAN 2",
+    "mau ngomong sama cs",
+  ];
+
+  it.each(messages)("never offers the old program (%s)", (text) => {
+    const r = generateHeuristicStructuredFallback(text, contact, [SNBT_DOC], [], program);
+    expect(r.replyMessage).not.toMatch(OLD_PROGRAM);
+    expect(r.structuredOutput.primary_problem ?? "").not.toMatch(OLD_PROGRAM);
+  });
+
+  it("names the configured program and its link", () => {
+    const r = generateHeuristicStructuredFallback("berapa biayanya?", contact, [SNBT_DOC], [], program);
+    expect(r.replyMessage).toContain("Program SNBT Plus Lampung Cerdas");
+    expect(r.replyMessage).toContain("https://lampungcerdas.com/program/snbt-plus");
+  });
+});
+
+describe("processCustomerMessageWithAi prompt", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    findConfig.mockResolvedValue({ systemPrompt: SYSTEM_PROMPT });
+    findDocs.mockResolvedValue([SNBT_DOC]);
+    getSettings.mockResolvedValue({
+      aiApiKey: "test-key-123456",
+      aiProviderBaseUrl: "https://llm.test/v1",
+      aiModelName: "m",
+      aiTemperature: 0.5,
+      aiMaxTokens: 100,
+      defaultSystemPrompt: "",
+    });
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+  });
+
+  it("sends only the user's program and knowledge, with no hardcoded old program", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({ choices: [{ message: { content: JSON.stringify({ customer_message: "ok" }) } }] }),
+        { status: 200 }
+      )
+    );
+
+    const r = await processCustomerMessageWithAi("info program dong", contact, []);
+    expect(r.replyMessage).toBe("ok");
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    const systemContent: string = body.messages[0].content;
+    expect(systemContent).not.toMatch(OLD_PROGRAM);
+    expect(systemContent).toContain("Program SNBT Plus Lampung Cerdas");
+    expect(systemContent).toContain("https://lampungcerdas.com/program/snbt-plus");
+  });
+
+  it("uses the program-aware fallback when the LLM answers with an error", async () => {
+    fetchMock.mockResolvedValue(new Response("quota exceeded", { status: 429 }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const r = await processCustomerMessageWithAi("halo", contact, []);
+    expect(r.replyMessage).toContain("Program SNBT Plus Lampung Cerdas");
+    expect(r.replyMessage).not.toMatch(OLD_PROGRAM);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("LLM HTTP 429"));
+    warn.mockRestore();
+  });
+});

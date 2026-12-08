@@ -382,12 +382,7 @@ export async function processCustomerMessageWithAi(
 ${systemPrompt}
 
 ## MATERI PROGRAM & KNOWLEDGE BASE RESMI LAMPUNG CERDAS:
-${ragContext}
-
-## FOKUS PROGRAM UTAMA:
-- Program paling populer Lampung Cerdas adalah **Kuliah Tanpa Tes (KTT)** untuk pembinaan masuk PTN jalur tanpa tes/SNBP/prestasi rapor.
-- Link Pendaftaran Kuliah Tanpa Tes: https://lampungcerdas.com/program/kuliah-tanpa-tes?ref=lampungcerdas
-- Link Program Lainnya: https://lampungcerdas.com/program
+${ragContext || "(Knowledge Base kosong)"}
 
 ## PROFIL SISWA SAAT INI (DATABASE CRM):
 - Nama Terdaftar: ${contact.customerName || "Belum ada"}
@@ -399,8 +394,8 @@ ${ragContext}
 - Persona: ${contact.persona || "UNKNOWN"}
 
 ## ATURAN KETAT JAWABAN (STRICT GROUNDING & ZERO IMPROVISATION):
-1. **FOKUS PROGRAM**: Utamakan mengarahkan siswa ke program pembinaan **Kuliah Tanpa Tes** (analisis nilai rapor, pemetaan indeks sekolah, dan strategi pemilihan jurusan).
-2. **LINK RESMI**: Gunakan link https://lampungcerdas.com/program/kuliah-tanpa-tes?ref=lampungcerdas dan untuk program lainnya https://lampungcerdas.com/program.
+1. **FOKUS PROGRAM**: Tawarkan HANYA program yang tertulis di instruksi sistem di atas dan di Knowledge Base. JANGAN menyebut nama program lain, termasuk program lama yang mungkin muncul di riwayat chat; jika siswa menanyakan program yang tidak ada di Knowledge Base, jelaskan dengan sopan dan arahkan ke program yang tersedia.
+2. **LINK RESMI**: Gunakan HANYA link yang tertulis di instruksi sistem atau Knowledge Base. Jika tidak ada link pendaftaran di sana, gunakan ${PROGRAM_LIST_URL}. Jangan membuat link sendiri.
 3. **STRICT KE KNOWLEDGE BASE**: Jangan mengarang harga atau paket bimbingan fiktif yang tidak ada di Knowledge Base.
 4. **KONFIRMASI CLOSING (PAID)**:
    - Beritahu siswa setelah mengisi link/transfer untuk membalas: *"SUDAH DAFTAR"* atau *"SUDAH TRANSFER"*.
@@ -491,30 +486,72 @@ Struktur JSON yang dihasilkan HARUS PERSIS seperti berikut:
             ragSourcesUsed: allDocs.map((d) => d.title),
           };
         }
+        console.warn("[AI Agent] LLM membalas tanpa isi pesan, memakai balasan cadangan.");
+      } else {
+        const errBody = await response.text().catch(() => "");
+        console.warn(
+          `[AI Agent] LLM HTTP ${response.status}, memakai balasan cadangan: ${errBody.slice(0, 300)}`
+        );
       }
     } catch (err) {
       console.warn("[AI Agent] External LLM error, using smart fallback", err);
     }
   }
 
-  // 5. Strict Heuristic Fallback Engine with Exact Focus on Kuliah Tanpa Tes
+  // 5. Heuristic fallback (no LLM key or LLM error), worded from the user's own program
   return generateHeuristicStructuredFallback(
     customerMessage,
     contact,
     allDocs,
-    recentMessages
+    recentMessages,
+    resolveProgramInfo(systemPrompt, allDocs)
   );
 }
 
+export const PROGRAM_LIST_URL = "https://lampungcerdas.com/program";
+
+export interface ProgramInfo {
+  /** e.g. "Program SNBT Plus Lampung Cerdas"; generic wording when the knowledge base is empty. */
+  name: string;
+  /** Registration link found in the system prompt or knowledge base, else the program list page. */
+  link: string;
+}
+
 /**
- * Heuristic Structured Generator with Focus on Kuliah Tanpa Tes
+ * Picks the program the fallback replies talk about from the user's OWN configuration:
+ * the first package document (Paket_Bimbel) or else the newest document, and the first
+ * lampungcerdas.com/program/... link in the system prompt or knowledge base.
  */
-function generateHeuristicStructuredFallback(
+export function resolveProgramInfo(
+  systemPrompt: string | null | undefined,
+  docs: { title: string; category: string; content: string }[]
+): ProgramInfo {
+  const packageDoc = docs.find((d) => d.category === "Paket_Bimbel") || docs[0];
+  const name = packageDoc?.title?.trim() || "program bimbingan Lampung Cerdas";
+
+  const sources = [systemPrompt || "", ...docs.map((d) => d.content)];
+  const urls = sources.flatMap((src) => src.match(/https?:\/\/[^\s)\]"'<>]+/g) || []);
+  const programUrl = urls.find((u) => /lampungcerdas\.com\/program\/[^/\s]+/i.test(u));
+  const link = (programUrl || urls[0] || PROGRAM_LIST_URL).replace(/[.,;:!?]+$/, "");
+
+  return { name, link };
+}
+
+/**
+ * Heuristic structured generator, used when no LLM is configured or the LLM call fails.
+ * Program name and links come from resolveProgramInfo (the user's own settings).
+ */
+export function generateHeuristicStructuredFallback(
   text: string,
   contact: any,
   docs: any[],
-  recentMessages: { senderType: string; messageBody: string }[]
+  recentMessages: { senderType: string; messageBody: string }[],
+  program: ProgramInfo = { name: "program bimbingan Lampung Cerdas", link: PROGRAM_LIST_URL }
 ): AiProcessResult {
+  const programName = program.name;
+  const programLink = program.link;
+  const otherProgramsLine =
+    programLink === PROGRAM_LIST_URL ? "" : `\n\n🌐 *Pilihan Program Lainnya:*\n👉 ${PROGRAM_LIST_URL}`;
   const lower = text.toLowerCase();
 
   // Extract entities from message if provided by user
@@ -579,14 +616,11 @@ function generateHeuristicStructuredFallback(
   if (isPaidConfirmation) {
     reply = `Selamat dan Terima Kasih banyak Kak ${name}! 🎉✨
 
-Pendaftaran resmi Kakak di program pembinaan **Kuliah Tanpa Tes (KTT) Lampung Cerdas** telah berhasil diverifikasi dan tercatat sebagai *Member Terdaftar (Enrolled / Paid)*! 🎓
+Pendaftaran Kakak di **${programName}** sudah kami terima dan tercatat sebagai *Member Terdaftar*! 🎓
 
-Tim konsultan akademik kami akan segera menghubungi Kakak via WhatsApp ini untuk:
-1. Analisis & rasionalisasi nilai rapor untuk target ${currentTarget || "kampus impian"}
-2. Penjadwalan sesi bimbingan strategi SNBP
-3. Pengiriman modul & materi pendampingan resmi
+Tim Lampung Cerdas akan segera menghubungi Kakak via WhatsApp ini untuk langkah berikutnya dan jadwal pendampingan menuju ${currentTarget || "kampus impian"}.
 
-Semangat berjuang, kami siap mendampingi Kakak sampai lolos di PTN impian tanpa tes! 🚀 Ada yang ingin Kakak tanyakan sebelum sesi dimulai? 😊`;
+Semangat berjuang, kami siap mendampingi Kakak sampai lolos PTN impian! 🚀 Ada yang ingin Kakak tanyakan sebelum mulai? 😊`;
     leadStage = "PAID";
     leadTemperature = "VERY_HOT";
     leadScore = 100;
@@ -594,7 +628,7 @@ Semangat berjuang, kami siap mendampingi Kakak sampai lolos di PTN impian tanpa 
     nextAction = "CLOSE_CONVERSATION";
     offerReady = true;
     paymentReady = true;
-    primaryProblem = "Pendaftaran Kuliah Tanpa Tes telah berhasil (Paid / Closing)";
+    primaryProblem = `Pendaftaran ${programName} telah berhasil (Paid / Closing)`;
   } else if (
     lower.includes("daftar") ||
     lower.includes("link") ||
@@ -603,13 +637,10 @@ Semangat berjuang, kami siap mendampingi Kakak sampai lolos di PTN impian tanpa 
     lower.includes("transfer") ||
     lower.includes("cara ikut")
   ) {
-    reply = `Wah mantap sekali Kak ${name}! Pilihan tepat untuk mengamankan kursi pembinaan **Kuliah Tanpa Tes** menuju ${currentTarget || "kampus impian"} bersama Lampung Cerdas. 🎉
+    reply = `Wah mantap sekali Kak ${name}! Pilihan tepat untuk ikut **${programName}** menuju ${currentTarget || "kampus impian"} bersama Lampung Cerdas. 🎉
 
-📝 *Link Pendaftaran Resmi Kuliah Tanpa Tes:*
-👉 https://lampungcerdas.com/program/kuliah-tanpa-tes?ref=lampungcerdas
-
-🌐 *Pilihan Program Lainnya:*
-👉 https://lampungcerdas.com/program
+📝 *Link Pendaftaran Resmi:*
+👉 ${programLink}${otherProgramsLine}
 
 📌 *PENTING - Konfirmasi Setelah Mendaftar:*
 Setelah Kakak mengisi link pendaftaran di atas, mohon konfirmasi dengan membalas pesan ini: *"SUDAH DAFTAR"* agar tim admin kami langsung memverifikasi dan mengaktifkan status akun pembinaan Kakak secara resmi!
@@ -622,7 +653,7 @@ Ada kendala dalam pengisian formulirnya Kak? 😊`;
     nextAction = "SEND_REGISTRATION_LINK";
     offerReady = true;
     paymentReady = true;
-    primaryProblem = "Mendapatkan link pendaftaran Kuliah Tanpa Tes";
+    primaryProblem = `Mendapatkan link pendaftaran ${programName}`;
   } else if (
     lower.includes("biaya") ||
     lower.includes("harga") ||
@@ -632,19 +663,11 @@ Ada kendala dalam pengisian formulirnya Kak? 😊`;
     const targetRef = currentTarget
       ? `persiapan ${currentTarget}`
       : "persiapan tembus PTN impian";
-    reply = `Halo Kak ${name}! Program paling populer di Lampung Cerdas adalah **Kuliah Tanpa Tes (KTT)** yang berfokus pada pembinaan dan rasionalisasi peluang masuk PTN tanpa tes (jalur SNBP & prestasi rapor) untuk ${targetRef}. 🎓
+    reply = `Halo Kak ${name}! Untuk ${targetRef}, program yang kami sarankan adalah **${programName}**. 🎓
 
-✨ *Fasilitas Program Kuliah Tanpa Tes:*
-- Analisis peluang lolos jurusan 1 & 2 berdasarkan indeks sekolah & alumni
-- Bimbingan portofolio & sertifikat prestasi
-- Konsultasi 1-on-1 bersama Master Konsultan Lampung Cerdas
-- Pendampingan strategi beasiswa & keringanan UKT
-
+Rincian fasilitas dan biaya terbarunya bisa Kakak lihat di sini:
 📝 *Informasi & Pendaftaran Resmi:*
-👉 https://lampungcerdas.com/program/kuliah-tanpa-tes?ref=lampungcerdas
-
-Untuk melihat pilihan program bimbingan lainnya, Kakak juga bisa cek di:
-🌐 https://lampungcerdas.com/program
+👉 ${programLink}${otherProgramsLine}
 
 Setelah membuka link, Kakak tertarik untuk langsung mendaftar batch terdekatnya? 😊`;
     leadStage = "CONSULTATION";
@@ -654,20 +677,18 @@ Setelah membuka link, Kakak tertarik untuk langsung mendaftar batch terdekatnya?
     nextAction = "SEND_OFFER";
     persona = "OPTIMIZER_SNBP";
     offerReady = true;
-    primaryProblem = "Menanyakan biaya & informasi program Kuliah Tanpa Tes";
+    primaryProblem = `Menanyakan biaya & informasi ${programName}`;
   } else if (
     lower.includes("beasiswa") ||
     lower.includes("kip") ||
     lower.includes("potongan")
   ) {
-    reply = `Halo Sobat Cerdas ${name}! Kabar gembira, program **Kuliah Tanpa Tes** di Lampung Cerdas juga mendampingi strategi pengajuan beasiswa (KIP-Kuliah, Beasiswa Prestasi, dan beasiswa mitra PTN) agar kuliah bisa bebas biaya! 🎓
+    reply = `Halo Sobat Cerdas ${name}! Soal beasiswa dan keringanan biaya, tim kami bisa bantu jelaskan pilihan yang tersedia di **${programName}**. 🎓
 
-${contact.schoolOrigin ? `Kakak dari ${contact.schoolOrigin} ya? ` : ""}Peluang lolos jalur tanpa tes sangat terbuka dengan pemetaan nilai rapor yang tepat.
+${contact.schoolOrigin ? `Kakak dari ${contact.schoolOrigin} ya? ` : ""}📝 *Detail Program & Pendaftaran:*
+👉 ${programLink}
 
-📝 *Detail Program & Pendaftaran:*
-👉 https://lampungcerdas.com/program/kuliah-tanpa-tes?ref=lampungcerdas
-
-Mau kami bantu cek peluang nilai rapor Kakak untuk jurusan yang dituju? 😊`;
+Boleh tahu jurusan dan kampus yang Kakak tuju supaya kami bantu arahkan? 😊`;
     leadStage = "QUALIFIED";
     leadTemperature = "WARM";
     leadScore = 65;
@@ -677,18 +698,18 @@ Mau kami bantu cek peluang nilai rapor Kakak untuk jurusan yang dituju? 😊`;
     nextAction = "SEND_VALUE";
   } else if (
     lower.includes("snbp") ||
+    lower.includes("snbt") ||
+    lower.includes("utbk") ||
     lower.includes("rapor") ||
     lower.includes("nilai") ||
     lower.includes("tanpa tes")
   ) {
-    reply = `Halo Kak ${name}! Sangat tepat sekali, fokus utama kami adalah program pembinaan **Kuliah Tanpa Tes** untuk memaksimalkan peluang lolos jalur SNBP berdasarkan analisis rekam jejak alumni dan indeks sekolah. 📊
+    reply = `Halo Kak ${name}! Untuk persiapan masuk PTN, program kami saat ini adalah **${programName}**. 📊
 
-Kami akan bantu memetakan posisi nilai rapor Kakak agar penempatan Pilihan 1 & Pilihan 2 aman dan tidak gugur.
+📝 *Info & Pendaftaran:*
+👉 ${programLink}
 
-📝 *Daftar Program Kuliah Tanpa Tes:*
-👉 https://lampungcerdas.com/program/kuliah-tanpa-tes?ref=lampungcerdas
-
-Kakak sudah punya target jurusan & kampus impian yang ingin dianalisis? 😊`;
+Kakak sudah punya target jurusan & kampus impian? Ceritakan ya, biar kami bantu arahkan strateginya. 😊`;
     leadStage = "VALUE_PRESENTED";
     leadTemperature = "WARM";
     leadScore = 70;
@@ -700,13 +721,12 @@ Kakak sudah punya target jurusan & kampus impian yang ingin dianalisis? 😊`;
   } else if (extractedTarget || extractedSchool || extractedName) {
     reply = `Salam kenal Kak ${name}! Senang sekali Kakak berjuang untuk target ${currentTarget || "kampus impian"}${extractedSchool ? ` dari ${extractedSchool}` : ""}. 🎓✨
 
-Di Lampung Cerdas, program paling populer kami adalah **Kuliah Tanpa Tes**, yaitu pembinaan intensif untuk meloloskan siswa ke jurusan impian lewat jalur nilai rapor & portofolio prestasi.
+Di Lampung Cerdas, program yang bisa Kakak ikuti adalah **${programName}**.
 
-📝 *Info & Pendaftaran Kuliah Tanpa Tes:*
-👉 https://lampungcerdas.com/program/kuliah-tanpa-tes?ref=lampungcerdas
-🌐 *Program Lainnya:* https://lampungcerdas.com/program
+📝 *Info & Pendaftaran:*
+👉 ${programLink}${otherProgramsLine}
 
-Boleh tahu nilai rata-rata rapor semester 1-5 Kakak di kisaran berapa agar kami bantu petakan peluangnya? 😊`;
+Boleh cerita sedikit persiapan Kakak sejauh ini, supaya kami bantu arahkan? 😊`;
     leadStage = "QUALIFIED";
     leadTemperature = "WARM";
     leadScore = 60;
@@ -729,13 +749,10 @@ Boleh tahu nilai rata-rata rapor semester 1-5 Kakak di kisaran berapa agar kami 
   } else {
     reply = `Halo Sobat Cerdas ${name}! Selamat datang di Konsultan Edukasi Lampung Cerdas. 😊
 
-Program paling populer kami adalah **Kuliah Tanpa Tes**, yaitu pembinaan masuk PTN impian lewat jalur tanpa tes (SNBP & analisis nilai rapor).
+Program kami saat ini adalah **${programName}**.
 
-📝 *Pendaftaran Kuliah Tanpa Tes:*
-👉 https://lampungcerdas.com/program/kuliah-tanpa-tes?ref=lampungcerdas
-
-🌐 *Pilihan Program Lainnya:*
-👉 https://lampungcerdas.com/program
+📝 *Info & Pendaftaran:*
+👉 ${programLink}${otherProgramsLine}
 
 Boleh tahu apa jurusan dan kampus impian yang ingin Kakak tuju tahun ini? ✨`;
     leadStage = "DISCOVERY";
