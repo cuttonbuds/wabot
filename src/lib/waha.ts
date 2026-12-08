@@ -579,6 +579,8 @@ export function extractWahaMessageId(idVal: any): string {
   return String(idVal);
 }
 
+const GROUP_SEND_TIMEOUT_MS = 60_000;
+
 export async function sendText(
   chatId: string,
   text: string,
@@ -589,6 +591,10 @@ export async function sendText(
   try {
     const { baseUrl, headers } = await getWahaConnection();
     const formattedChatId = formatChatId(chatId);
+    // A group send makes NOWEB fetch every member's devices and hand out sender keys first;
+    // in big groups that alone can take well over 12s, and the message usually still goes out.
+    const isGroup = formattedChatId.endsWith("@g.us");
+    const timeoutMs = isGroup ? GROUP_SEND_TIMEOUT_MS : 12000;
     const payload = {
       chatId: formattedChatId,
       text,
@@ -601,7 +607,7 @@ export async function sendText(
       method: "POST",
       headers,
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
 
     // Fallback: If sending to @c.us failed with 500/bad request, try @lid
@@ -633,10 +639,13 @@ export async function sendText(
   } catch (err: any) {
     const isTimeout = err.name === "TimeoutError" || err.message?.includes("timeout");
     console.warn(`[WAHA] sendText error for ${chatId}:`, err.message);
+    const isGroup = formatChatId(chatId).endsWith("@g.us");
     return {
       success: false,
       error: isTimeout
-        ? "Timeout: Gateway WAHA tidak merespons. Pastikan sesi WhatsApp terhubung."
+        ? isGroup
+          ? `Timeout: WAHA belum merespons dalam ${GROUP_SEND_TIMEOUT_MS / 1000} detik. Pesan mungkin tetap terkirim; cek grup sebelum mengirim ulang.`
+          : "Timeout: Gateway WAHA tidak merespons. Pastikan sesi WhatsApp terhubung."
         : `Gagal mengirim pesan: ${err.message}`,
     };
   }

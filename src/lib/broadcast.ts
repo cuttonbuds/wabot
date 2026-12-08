@@ -92,6 +92,27 @@ export async function recordBroadcastLog(data: {
 }
 
 /**
+ * Closes campaigns left in SENDING by a stopped server (redeploy, crash): no send log for
+ * 10 minutes means the background loop is gone. The longest normal gap between two logs
+ * is delay (max 30s) + group send timeout (60s) + status check, well under that.
+ * Groups that were never sent count as failed. Never re-sends anything.
+ */
+export async function recoverInterruptedBroadcasts(userId: string, runningCampaignId: number | null) {
+  await prisma.$executeRawUnsafe(
+    `UPDATE broadcast_campaigns c
+     SET status = CASE WHEN c.success_count > 0 THEN 'PARTIAL' ELSE 'FAILED' END,
+         failed_count = GREATEST(c.total_groups - c.success_count, c.failed_count)
+     WHERE c.user_id = $1
+       AND c.status = 'SENDING'
+       AND c.id <> $2
+       AND COALESCE((SELECT MAX(l.sent_at) FROM broadcast_logs l WHERE l.campaign_id = c.id), c.created_at)
+           < NOW() - INTERVAL '10 minutes'`,
+    userId,
+    runningCampaignId ?? -1
+  );
+}
+
+/**
  * Gets campaign history for a user
  */
 export async function getBroadcastCampaigns(userId: string): Promise<BroadcastCampaignRecord[]> {

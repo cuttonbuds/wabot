@@ -40,6 +40,14 @@ interface CampaignRecord {
   createdAt: string;
 }
 
+interface SendProgress {
+  campaignId: number;
+  status: CampaignRecord["status"];
+  totalGroups: number;
+  successCount: number;
+  failedCount: number;
+}
+
 interface CampaignDetail extends CampaignRecord {
   logs?: Array<{
     id: number;
@@ -71,9 +79,17 @@ const TEMPLATES = [
   },
 ];
 
-function StatusPill({ tone, children }: { tone: "ok" | "warn" | "bad"; children: React.ReactNode }) {
+function StatusPill({
+  tone,
+  children,
+}: {
+  tone: "ok" | "warn" | "bad" | "info";
+  children: React.ReactNode;
+}) {
   const cls =
-    tone === "ok"
+    tone === "info"
+      ? "bg-sky-50 text-sky-700 border-sky-200"
+      : tone === "ok"
       ? "bg-emerald-50 text-emerald-700 border-emerald-200"
       : tone === "warn"
       ? "bg-amber-50 text-amber-700 border-amber-200"
@@ -161,7 +177,9 @@ export default function BroadcastPage() {
   const [message, setMessage] = useState("");
   const [delaySeconds, setDelaySeconds] = useState<number>(3);
   const [sending, setSending] = useState(false);
-  const [sendResult, setSendResult] = useState<any>(null);
+  const [sendResult, setSendResult] = useState<SendProgress | null>(null);
+  // Campaign being sent in the background on the server; polled for progress.
+  const [activeCampaignId, setActiveCampaignId] = useState<number | null>(null);
 
   // History State
   const [campaigns, setCampaigns] = useState<CampaignRecord[]>([]);
@@ -244,7 +262,11 @@ export default function BroadcastPage() {
       const res = await fetch("/api/broadcast/history");
       const data = await res.json();
       if (res.ok && data.success) {
-        setCampaigns(data.campaigns || []);
+        const list: CampaignRecord[] = data.campaigns || [];
+        setCampaigns(list);
+        // Resume progress tracking after a reload while a broadcast is still running.
+        const running = list.find((c) => c.status === "SENDING");
+        if (running) setActiveCampaignId((prev) => prev ?? running.id);
       }
     } catch (e) {
       console.error(e);
@@ -257,6 +279,45 @@ export default function BroadcastPage() {
     fetchGroups();
     fetchHistory();
   }, []);
+
+  // Poll the running campaign until the server finishes it.
+  useEffect(() => {
+    if (activeCampaignId === null) return;
+    let stopped = false;
+
+    const tick = async () => {
+      try {
+        const res = await fetch(`/api/broadcast/history?id=${activeCampaignId}`);
+        const data = await res.json().catch(() => null);
+        if (stopped) return;
+        if (res.ok && data?.success && data.campaign) {
+          const c = data.campaign as CampaignRecord;
+          setSendResult({
+            campaignId: c.id,
+            status: c.status,
+            totalGroups: c.totalGroups,
+            successCount: c.successCount,
+            failedCount: c.failedCount,
+          });
+          if (c.status !== "SENDING") {
+            setActiveCampaignId(null);
+            fetchHistory();
+          }
+        } else if (res.status === 404) {
+          setActiveCampaignId(null);
+        }
+      } catch {
+        // Network blip: try again on the next tick.
+      }
+    };
+
+    tick();
+    const timer = setInterval(tick, 4000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [activeCampaignId]);
 
   // Filtered groups by search
   const filteredGroups = useMemo(() => {
@@ -364,6 +425,9 @@ export default function BroadcastPage() {
         if (selectedCampaignDetail?.id === id) {
           setSelectedCampaignDetail(null);
         }
+      } else {
+        const data = await res.json().catch(() => null);
+        alert(data?.error || "Gagal menghapus riwayat broadcast.");
       }
     } catch (e) {
       console.error(e);
@@ -416,14 +480,24 @@ export default function BroadcastPage() {
         }),
       });
 
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setSendResult(data);
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        setSendResult({
+          campaignId: data.campaignId,
+          status: "SENDING",
+          totalGroups: data.totalGroups,
+          successCount: 0,
+          failedCount: 0,
+        });
+        setActiveCampaignId(data.campaignId);
         setMessage("");
         setCampaignTitle("");
         fetchHistory();
       } else {
-        alert(data.error || "Gagal mengirim broadcast.");
+        if (res.status === 409 && typeof data?.campaignId === "number") {
+          setActiveCampaignId(data.campaignId);
+        }
+        alert(data?.error || `Gagal mengirim broadcast (HTTP ${res.status}).`);
       }
     } catch (err: any) {
       alert(err.message || "Terjadi kesalahan koneksi saat mengirim broadcast.");
@@ -434,7 +508,9 @@ export default function BroadcastPage() {
 
   const allFilteredSelected =
     filteredGroups.length > 0 && filteredGroups.every((g) => selectedJids.has(g.id));
-  const canSend = !sending && selectedJids.size > 0 && message.trim().length > 0;
+  const broadcastRunning = activeCampaignId !== null;
+  const canSend =
+    !sending && !broadcastRunning && selectedJids.size > 0 && message.trim().length > 0;
 
   return (
     <div className="space-y-5">
@@ -489,18 +565,40 @@ export default function BroadcastPage() {
       </div>
 
       {/* Success Notification Result */}
-      {sendResult && (
-        <div className="p-3 rounded-[12px] bg-emerald-50 border border-emerald-200 text-emerald-900 text-[13px] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      {sendResult && sendResult.status === "SENDING" && (
+        <div className="p-3 rounded-[12px] bg-sky-50 border border-sky-200 text-sky-900 text-[13px] flex items-center gap-2">
+          <RefreshCw className="w-4 h-4 text-sky-600 shrink-0 animate-spin" />
+          <span>
+            Broadcast sedang dikirim di server: {sendResult.successCount + sendResult.failedCount} dari{" "}
+            {sendResult.totalGroups} grup diproses (berhasil {sendResult.successCount}, gagal{" "}
+            {sendResult.failedCount}). Halaman ini boleh ditutup; pengiriman tetap berjalan.
+          </span>
+        </div>
+      )}
+
+      {sendResult && sendResult.status !== "SENDING" && (
+        <div
+          className={`p-3 rounded-[12px] border text-[13px] flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+            sendResult.status === "COMPLETED"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+              : "bg-amber-50 border-amber-200 text-amber-900"
+          }`}
+        >
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            {sendResult.status === "COMPLETED" ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            )}
             <span>
               Broadcast selesai. Berhasil {sendResult.successCount} grup, gagal {sendResult.failedCount} grup
               dari {sendResult.totalGroups}.
+              {sendResult.failedCount > 0 && " Buka Rincian di riwayat untuk melihat alasannya."}
             </span>
           </div>
           <button
             onClick={() => setSendResult(null)}
-            className="text-[12px] font-semibold text-emerald-700 hover:underline shrink-0 text-left"
+            className="text-[12px] font-semibold hover:underline shrink-0 text-left"
           >
             Tutup
           </button>
@@ -776,7 +874,9 @@ export default function BroadcastPage() {
               <Send className="w-3.5 h-3.5" />
               <span>
                 {sending
-                  ? `Mengirim ke ${selectedJids.size} grup…`
+                  ? "Memulai broadcast…"
+                  : broadcastRunning
+                  ? "Broadcast sedang berjalan…"
                   : `Kirim Broadcast (${selectedJids.size})`}
               </span>
             </button>
@@ -842,7 +942,15 @@ export default function BroadcastPage() {
                     </td>
                     <td className="py-2.5 px-3 text-center">
                       <StatusPill
-                        tone={c.status === "COMPLETED" ? "ok" : c.status === "PARTIAL" ? "warn" : "bad"}
+                        tone={
+                          c.status === "COMPLETED"
+                            ? "ok"
+                            : c.status === "PARTIAL"
+                            ? "warn"
+                            : c.status === "SENDING"
+                            ? "info"
+                            : "bad"
+                        }
                       >
                         {c.status}
                       </StatusPill>

@@ -4,7 +4,9 @@ import {
   getBroadcastCampaigns,
   getBroadcastCampaignWithLogs,
   deleteBroadcastCampaign,
+  recoverInterruptedBroadcasts,
 } from "@/lib/broadcast";
+import { getRunningBroadcast } from "@/lib/broadcast-runner";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -20,6 +22,8 @@ export async function GET(req: NextRequest) {
 
     const url = new URL(req.url);
     const campaignIdParam = url.searchParams.get("id");
+
+    await recoverInterruptedBroadcasts(user!.id, getRunningBroadcast(user!.id));
 
     if (campaignIdParam) {
       const campaignId = parseInt(campaignIdParam, 10);
@@ -62,6 +66,12 @@ export async function DELETE(req: NextRequest) {
     }
 
     const campaignId = parseInt(campaignIdParam, 10);
+    if (getRunningBroadcast(user!.id) === campaignId) {
+      return NextResponse.json(
+        { success: false, error: "Broadcast ini masih berjalan. Tunggu sampai selesai sebelum menghapus." },
+        { status: 409 }
+      );
+    }
     const deleted = await deleteBroadcastCampaign(campaignId, user!.id);
 
     return NextResponse.json({ success: deleted });
