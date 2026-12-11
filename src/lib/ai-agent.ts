@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import { getPlatformSettings } from "./platform-settings";
+import { cleanBusinessName } from "./business-name";
 
 export interface AiLeadStructuredOutput {
   customer_message: string;
@@ -357,6 +358,9 @@ export async function processCustomerMessageWithAi(
   const settings = await getPlatformSettings();
   const systemPrompt = aiConfig?.systemPrompt || settings.defaultSystemPrompt;
 
+  // The tenant's own business name; replies never name another tenant's business.
+  const businessName = await loadBusinessName(targetUserId);
+
   // 2. Retrieve ALL Knowledge Documents scoped STRICTLY to this user (RAG)
   const allDocs = await prisma.knowledgeDocument.findMany({
     where: { userId: targetUserId },
@@ -371,7 +375,7 @@ export async function processCustomerMessageWithAi(
     .slice(-10)
     .map(
       (m) =>
-        `${m.senderType === "customer" ? "Siswa" : "Kak Cerdas"}: ${m.messageBody}`
+        `${m.senderType === "customer" ? "Siswa" : "CS"}: ${m.messageBody}`
     )
     .join("\n");
 
@@ -380,8 +384,8 @@ export async function processCustomerMessageWithAi(
     try {
       const promptInstruction = `
 ${systemPrompt}
-
-## MATERI PROGRAM & KNOWLEDGE BASE RESMI LAMPUNG CERDAS:
+${businessName ? `\nKamu mewakili bisnis "${businessName}". Jangan menyebut nama bisnis lain sebagai bisnismu.\n` : ""}
+## MATERI PROGRAM & KNOWLEDGE BASE RESMI${businessName ? ` ${businessName.toUpperCase()}` : ""}:
 ${ragContext || "(Knowledge Base kosong)"}
 
 ## PROFIL SISWA SAAT INI (DATABASE CRM):
@@ -395,7 +399,7 @@ ${ragContext || "(Knowledge Base kosong)"}
 
 ## ATURAN KETAT JAWABAN (STRICT GROUNDING & ZERO IMPROVISATION):
 1. **FOKUS PROGRAM**: Tawarkan HANYA program yang tertulis di instruksi sistem di atas dan di Knowledge Base. JANGAN menyebut nama program lain, termasuk program lama yang mungkin muncul di riwayat chat; jika siswa menanyakan program yang tidak ada di Knowledge Base, jelaskan dengan sopan dan arahkan ke program yang tersedia.
-2. **LINK RESMI**: Gunakan HANYA link yang tertulis di instruksi sistem atau Knowledge Base. Jika tidak ada link pendaftaran di sana, gunakan ${PROGRAM_LIST_URL}. Jangan membuat link sendiri.
+2. **LINK RESMI**: Gunakan HANYA link yang tertulis di instruksi sistem atau Knowledge Base. Jika tidak ada link pendaftaran di sana, jangan memberi link apa pun; minta siswa membalas chat ini untuk info pendaftaran. Jangan membuat link sendiri.
 3. **STRICT KE KNOWLEDGE BASE**: Jangan mengarang harga atau paket bimbingan fiktif yang tidak ada di Knowledge Base.
 4. **KONFIRMASI CLOSING (PAID)**:
    - Beritahu siswa setelah mengisi link/transfer untuk membalas: *"SUDAH DAFTAR"* atau *"SUDAH TRANSFER"*.
@@ -406,7 +410,7 @@ ${ragContext || "(Knowledge Base kosong)"}
 
 ## ATURAN EKSTRAKSI ENTITAS KHUSUS (PENTING!):
 - "extracted_name": HANYA isi jika siswa secara EKSPLISIT memperkenalkan nama pribadinya (contoh: "Nama saya Budi", "Namaku Siti", "Panggil saja Andi").
-  * JANGAN PERNAH mengisi nama bot ("Kak Cerdas", "Admin", "CS", "Sobat Cerdas") sebagai extracted_name!
+  * JANGAN PERNAH mengisi nama bot/persona dari instruksi sistem, nama bisnis, atau sebutan seperti "Admin" dan "CS" sebagai extracted_name!
   * JANGAN PERNAH mengisi kata sapaan atau potongan kalimat (seperti "Kak", "Siswa", "Mau Tanya", "Saya Mau") sebagai extracted_name!
   * Jika siswa tidak memperkenalkan namanya secara eksplisit, WAJIB diisi null.
 - "extracted_school": HANYA isi jika siswa menyebutkan asal sekolah/alumni/gapyear (contoh: "SMAN 1 Bandar Lampung"). Jika tidak ada, diisi null.
@@ -504,37 +508,55 @@ Struktur JSON yang dihasilkan HARUS PERSIS seperti berikut:
     contact,
     allDocs,
     recentMessages,
-    resolveProgramInfo(systemPrompt, allDocs)
+    resolveProgramInfo(systemPrompt, allDocs, businessName)
   );
 }
 
-export const PROGRAM_LIST_URL = "https://lampungcerdas.com/program";
+/** Reads the tenant's business name; a lookup failure only means neutral wording. */
+async function loadBusinessName(userId: string): Promise<string | null> {
+  try {
+    const profile = await prisma.userProfile.findUnique({
+      where: { userId },
+      select: { businessName: true },
+    });
+    return cleanBusinessName(profile?.businessName);
+  } catch (err) {
+    console.warn("[AI Agent] Gagal membaca nama bisnis, memakai sapaan netral.", err);
+    return null;
+  }
+}
 
 export interface ProgramInfo {
-  /** e.g. "Program SNBT Plus Lampung Cerdas"; generic wording when the knowledge base is empty. */
+  /** e.g. "Program SNBT Plus"; generic wording when the knowledge base is empty. */
   name: string;
-  /** Registration link found in the system prompt or knowledge base, else the program list page. */
-  link: string;
+  /** Registration link found in the system prompt or knowledge base; null when there is none. */
+  link: string | null;
+  /** The tenant's business name; null means the replies use neutral wording. */
+  business: string | null;
 }
 
 /**
  * Picks the program the fallback replies talk about from the user's OWN configuration:
  * the first package document (Paket_Bimbel) or else the newest document, and the first
- * lampungcerdas.com/program/... link in the system prompt or knowledge base.
+ * program/registration link in the system prompt or knowledge base (else the first link).
  */
 export function resolveProgramInfo(
   systemPrompt: string | null | undefined,
-  docs: { title: string; category: string; content: string }[]
+  docs: { title: string; category: string; content: string }[],
+  businessName?: string | null
 ): ProgramInfo {
+  const business = cleanBusinessName(businessName);
   const packageDoc = docs.find((d) => d.category === "Paket_Bimbel") || docs[0];
-  const name = packageDoc?.title?.trim() || "program bimbingan Lampung Cerdas";
+  const name =
+    packageDoc?.title?.trim() || (business ? `program ${business}` : "program kami");
 
   const sources = [systemPrompt || "", ...docs.map((d) => d.content)];
   const urls = sources.flatMap((src) => src.match(/https?:\/\/[^\s)\]"'<>]+/g) || []);
-  const programUrl = urls.find((u) => /lampungcerdas\.com\/program\/[^/\s]+/i.test(u));
-  const link = (programUrl || urls[0] || PROGRAM_LIST_URL).replace(/[.,;:!?]+$/, "");
+  const programUrl = urls.find((u) => /\/(program|daftar|pendaftaran|register)\b/i.test(u));
+  const found = programUrl || urls[0];
+  const link = found ? found.replace(/[.,;:!?]+$/, "") : null;
 
-  return { name, link };
+  return { name, link, business };
 }
 
 /**
@@ -546,12 +568,15 @@ export function generateHeuristicStructuredFallback(
   contact: any,
   docs: any[],
   recentMessages: { senderType: string; messageBody: string }[],
-  program: ProgramInfo = { name: "program bimbingan Lampung Cerdas", link: PROGRAM_LIST_URL }
+  program: ProgramInfo = { name: "program kami", link: null, business: null }
 ): AiProcessResult {
   const programName = program.name;
-  const programLink = program.link;
-  const otherProgramsLine =
-    programLink === PROGRAM_LIST_URL ? "" : `\n\n🌐 *Pilihan Program Lainnya:*\n👉 ${PROGRAM_LIST_URL}`;
+  const business = cleanBusinessName(program.business);
+  /** "📝 *label:*\n👉 link", or an invitation to ask in the chat when no link is configured. */
+  const linkLines = (label: string) =>
+    program.link
+      ? `📝 *${label}:*\n👉 ${program.link}`
+      : "📝 Info lengkap & pendaftaran bisa langsung Kakak tanyakan lewat chat ini ya.";
   const lower = text.toLowerCase();
 
   // Extract entities from message if provided by user
@@ -576,7 +601,9 @@ export function generateHeuristicStructuredFallback(
   }
 
   const cleanSavedName = validateAndCleanCustomerName(contact.customerName);
-  const name = extractedName || cleanSavedName || "Sobat Cerdas";
+  const name = extractedName || cleanSavedName || "";
+  /** "Kak Budi", or just "Kak" when the contact's name is unknown. */
+  const kak = name ? `Kak ${name}` : "Kak";
   const currentTarget = extractedTarget || contact.targetCampusMajor;
 
   // 1. Deteksi Closing / Konfirmasi Pembayaran & Pendaftaran Terdaftar (PAID)
@@ -614,11 +641,11 @@ export function generateHeuristicStructuredFallback(
   let handoffReason: string | null = null;
 
   if (isPaidConfirmation) {
-    reply = `Selamat dan Terima Kasih banyak Kak ${name}! 🎉✨
+    reply = `Selamat dan Terima Kasih banyak ${kak}! 🎉✨
 
 Pendaftaran Kakak di **${programName}** sudah kami terima dan tercatat sebagai *Member Terdaftar*! 🎓
 
-Tim Lampung Cerdas akan segera menghubungi Kakak via WhatsApp ini untuk langkah berikutnya dan jadwal pendampingan menuju ${currentTarget || "kampus impian"}.
+Tim ${business || "kami"} akan segera menghubungi Kakak via WhatsApp ini untuk langkah berikutnya dan jadwal pendampingan menuju ${currentTarget || "kampus impian"}.
 
 Semangat berjuang, kami siap mendampingi Kakak sampai lolos PTN impian! 🚀 Ada yang ingin Kakak tanyakan sebelum mulai? 😊`;
     leadStage = "PAID";
@@ -637,13 +664,12 @@ Semangat berjuang, kami siap mendampingi Kakak sampai lolos PTN impian! 🚀 Ada
     lower.includes("transfer") ||
     lower.includes("cara ikut")
   ) {
-    reply = `Wah mantap sekali Kak ${name}! Pilihan tepat untuk ikut **${programName}** menuju ${currentTarget || "kampus impian"} bersama Lampung Cerdas. 🎉
+    reply = `Wah mantap sekali ${kak}! Pilihan tepat untuk ikut **${programName}** menuju ${currentTarget || "kampus impian"}${business ? ` bersama ${business}` : ""}. 🎉
 
-📝 *Link Pendaftaran Resmi:*
-👉 ${programLink}${otherProgramsLine}
+${linkLines("Link Pendaftaran Resmi")}
 
 📌 *PENTING - Konfirmasi Setelah Mendaftar:*
-Setelah Kakak mengisi link pendaftaran di atas, mohon konfirmasi dengan membalas pesan ini: *"SUDAH DAFTAR"* agar tim admin kami langsung memverifikasi dan mengaktifkan status akun pembinaan Kakak secara resmi!
+Setelah Kakak mendaftar, mohon konfirmasi dengan membalas pesan ini: *"SUDAH DAFTAR"* agar tim admin kami langsung memverifikasi dan mengaktifkan status akun pembinaan Kakak secara resmi!
 
 Ada kendala dalam pengisian formulirnya Kak? 😊`;
     leadStage = "PAYMENT_PENDING";
@@ -663,13 +689,11 @@ Ada kendala dalam pengisian formulirnya Kak? 😊`;
     const targetRef = currentTarget
       ? `persiapan ${currentTarget}`
       : "persiapan tembus PTN impian";
-    reply = `Halo Kak ${name}! Untuk ${targetRef}, program yang kami sarankan adalah **${programName}**. 🎓
+    reply = `Halo ${kak}! Untuk ${targetRef}, program yang kami sarankan adalah **${programName}**. 🎓
 
-Rincian fasilitas dan biaya terbarunya bisa Kakak lihat di sini:
-📝 *Informasi & Pendaftaran Resmi:*
-👉 ${programLink}${otherProgramsLine}
+${program.link ? "Rincian fasilitas dan biaya terbarunya bisa Kakak lihat di sini:\n" : ""}${linkLines("Informasi & Pendaftaran Resmi")}
 
-Setelah membuka link, Kakak tertarik untuk langsung mendaftar batch terdekatnya? 😊`;
+Kakak tertarik untuk langsung mendaftar batch terdekatnya? 😊`;
     leadStage = "CONSULTATION";
     leadTemperature = "HOT";
     leadScore = 75;
@@ -683,10 +707,9 @@ Setelah membuka link, Kakak tertarik untuk langsung mendaftar batch terdekatnya?
     lower.includes("kip") ||
     lower.includes("potongan")
   ) {
-    reply = `Halo Sobat Cerdas ${name}! Soal beasiswa dan keringanan biaya, tim kami bisa bantu jelaskan pilihan yang tersedia di **${programName}**. 🎓
+    reply = `Halo ${kak}! Soal beasiswa dan keringanan biaya, tim kami bisa bantu jelaskan pilihan yang tersedia di **${programName}**. 🎓
 
-${contact.schoolOrigin ? `Kakak dari ${contact.schoolOrigin} ya? ` : ""}📝 *Detail Program & Pendaftaran:*
-👉 ${programLink}
+${contact.schoolOrigin ? `Kakak dari ${contact.schoolOrigin} ya? ` : ""}${linkLines("Detail Program & Pendaftaran")}
 
 Boleh tahu jurusan dan kampus yang Kakak tuju supaya kami bantu arahkan? 😊`;
     leadStage = "QUALIFIED";
@@ -704,10 +727,9 @@ Boleh tahu jurusan dan kampus yang Kakak tuju supaya kami bantu arahkan? 😊`;
     lower.includes("nilai") ||
     lower.includes("tanpa tes")
   ) {
-    reply = `Halo Kak ${name}! Untuk persiapan masuk PTN, program kami saat ini adalah **${programName}**. 📊
+    reply = `Halo ${kak}! Untuk persiapan masuk PTN, program kami saat ini adalah **${programName}**. 📊
 
-📝 *Info & Pendaftaran:*
-👉 ${programLink}
+${linkLines("Info & Pendaftaran")}
 
 Kakak sudah punya target jurusan & kampus impian? Ceritakan ya, biar kami bantu arahkan strateginya. 😊`;
     leadStage = "VALUE_PRESENTED";
@@ -719,12 +741,11 @@ Kakak sudah punya target jurusan & kampus impian? Ceritakan ya, biar kami bantu 
     nextAction = "SEND_OFFER";
     offerReady = true;
   } else if (extractedTarget || extractedSchool || extractedName) {
-    reply = `Salam kenal Kak ${name}! Senang sekali Kakak berjuang untuk target ${currentTarget || "kampus impian"}${extractedSchool ? ` dari ${extractedSchool}` : ""}. 🎓✨
+    reply = `Salam kenal ${kak}! Senang sekali Kakak berjuang untuk target ${currentTarget || "kampus impian"}${extractedSchool ? ` dari ${extractedSchool}` : ""}. 🎓✨
 
-Di Lampung Cerdas, program yang bisa Kakak ikuti adalah **${programName}**.
+${business ? `Di ${business}, program` : "Program"} yang bisa Kakak ikuti adalah **${programName}**.
 
-📝 *Info & Pendaftaran:*
-👉 ${programLink}${otherProgramsLine}
+${linkLines("Info & Pendaftaran")}
 
 Boleh cerita sedikit persiapan Kakak sejauh ini, supaya kami bantu arahkan? 😊`;
     leadStage = "QUALIFIED";
@@ -738,7 +759,7 @@ Boleh cerita sedikit persiapan Kakak sejauh ini, supaya kami bantu arahkan? 😊
     lower.includes("manusia") ||
     lower.includes("cs")
   ) {
-    reply = `Mohon maaf atas ketidaknyamanannya Kak ${name}. Pesan Kakak segera diteruskan ke Konsultan Utama Lampung Cerdas (Human Specialist) untuk ditangani secara langsung ya. Mohon ditunggu sebentar Kak. 🙏`;
+    reply = `Mohon maaf atas ketidaknyamanannya ${kak}. Pesan Kakak segera diteruskan ke tim ${business || "kami"} (Human Specialist) untuk ditangani secara langsung ya. Mohon ditunggu sebentar Kak. 🙏`;
     leadStage = "HUMAN_HANDOFF";
     leadTemperature = "HOT";
     leadScore = 50;
@@ -747,12 +768,11 @@ Boleh cerita sedikit persiapan Kakak sejauh ini, supaya kami bantu arahkan? 😊
     intent = "COMPLAINT";
     nextAction = "HANDOFF_HUMAN";
   } else {
-    reply = `Halo Sobat Cerdas ${name}! Selamat datang di Konsultan Edukasi Lampung Cerdas. 😊
+    reply = `Halo ${kak}! Selamat datang${business ? ` di ${business}` : ""}. 😊
 
 Program kami saat ini adalah **${programName}**.
 
-📝 *Info & Pendaftaran:*
-👉 ${programLink}${otherProgramsLine}
+${linkLines("Info & Pendaftaran")}
 
 Boleh tahu apa jurusan dan kampus impian yang ingin Kakak tuju tahun ini? ✨`;
     leadStage = "DISCOVERY";

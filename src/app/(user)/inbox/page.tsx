@@ -544,7 +544,7 @@ export default function InboxPage() {
                               </span>
                             ) : isAi ? (
                               <span className="text-[#0066ff] flex items-center gap-1">
-                                <Bot className="w-3 h-3" /> Kak Cerdas (AI)
+                                <Bot className="w-3 h-3" /> AI
                               </span>
                             ) : (
                               <span className="text-amber-600 flex items-center gap-1">

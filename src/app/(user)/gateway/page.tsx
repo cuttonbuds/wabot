@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { usePolling } from "@/hooks/usePolling";
+import { useBusinessName } from "@/components/BusinessNameContext";
 import {
   QrCode,
   Wifi,
@@ -49,6 +50,7 @@ function qrFromResponse(data: {
 }
 
 export default function GatewayPage() {
+  const businessName = useBusinessName();
   const [session, setSession] = useState<any>(null);
   const [meInfo, setMeInfo] = useState<any>(null);
   const [sessionName, setSessionName] = useState<string>("");
@@ -75,7 +77,7 @@ export default function GatewayPage() {
   // Test Sender State
   const [targetPhone, setTargetPhone] = useState("6281278901234");
   const [testText, setTestText] = useState(
-    "Halo Sobat Cerdas! Ini adalah pesan uji coba dari sistem bot CS Lampung Cerdas."
+    `Halo Kak! Ini adalah pesan uji coba dari bot WhatsApp${businessName ? ` ${businessName}` : ""}.`
   );
   const [sendingTest, setSendingTest] = useState(false);
   const [testResponse, setTestResponse] = useState<any>(null);
@@ -385,7 +387,7 @@ export default function GatewayPage() {
                 type="text"
                 value={sessionName}
                 onChange={(e) => setSessionName(e.target.value)}
-                placeholder="Contoh: CS Lampung Cerdas 1"
+                placeholder={`Contoh: CS ${businessName || "Toko Anda"} 1`}
                 className="flex-1 px-3 py-1.5 bg-[#f6f6f7] border border-[#e8e8eb] rounded-[10px] text-[13px] font-bold text-[#0066ff] focus:outline-none focus:border-[#0066ff]"
               />
               <button
@@ -426,7 +428,7 @@ export default function GatewayPage() {
                 </div>
                 <div>
                   <div className="font-bold text-[13.5px] text-emerald-950">
-                    {meInfo.pushName || meInfo.name || "CS Lampung Cerdas"}
+                    {meInfo.pushName || meInfo.name || businessName || "WhatsApp"}
                   </div>
                   <div className="text-[11.5px] text-emerald-700 font-medium">
                     +{meInfo.id?.user || (typeof meInfo.id === "string" ? meInfo.id.replace(/[^0-9]/g, "") : "Nomor WhatsApp Terhubung")}

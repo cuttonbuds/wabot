@@ -3,10 +3,14 @@ import { NextRequest } from "next/server";
 
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
-    userProfile: { findMany: vi.fn(async () => [{ userId: "off" }]) },
+    userProfile: {
+      findMany: vi.fn(async () => [{ userId: "off" }]),
+      findUnique: vi.fn(async (): Promise<any> => ({ businessName: "Toko Maju Jaya" })),
+    },
     followUpRule: { findMany: vi.fn(async (): Promise<any[]> => []) },
     waSession: { findUnique: vi.fn(async () => ({ id: "usr_u1" })) },
-    contact: { findMany: vi.fn(async () => []) },
+    contact: { findMany: vi.fn(async (): Promise<any[]> => []), update: vi.fn(async () => ({})) },
+    message: { create: vi.fn(async () => ({})) },
   },
 }));
 const { getBlastBlockedContactIds } = vi.hoisted(() => ({
@@ -15,7 +19,8 @@ const { getBlastBlockedContactIds } = vi.hoisted(() => ({
 vi.mock("@/lib/blast/followup-guard", () => ({ getBlastBlockedContactIds }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
-vi.mock("@/lib/gateway", () => ({ gatewaySendText: vi.fn() }));
+const { gatewaySendText } = vi.hoisted(() => ({ gatewaySendText: vi.fn(async () => undefined) }));
+vi.mock("@/lib/gateway", () => ({ gatewaySendText }));
 vi.mock("@/lib/ai-agent", () => ({ validateAndCleanCustomerName: vi.fn() }));
 const { getAuthenticatedUser, getUserProfile } = vi.hoisted(() => ({
   getAuthenticatedUser: vi.fn(async (): Promise<any> => null),
@@ -112,5 +117,33 @@ describe("followup trigger", () => {
     );
     const where = (prismaMock.contact.findMany.mock.calls[0] as any)[0].where;
     expect(where.messages).toEqual({ some: { senderType: "customer" } });
+  });
+
+  it("follow-up memakai nama bisnis pemilik rule, bukan Lampung Cerdas", async () => {
+    prismaMock.followUpRule.findMany.mockResolvedValueOnce([
+      { id: 1, userId: "u1", ruleName: "R", targetLeadStatus: "Cold", inactivityHours: 24, aiPromptInstruction: "", isActive: true },
+    ]);
+    prismaMock.contact.findMany.mockResolvedValueOnce([
+      { id: 5, phoneNumber: "628111", whatsappLid: null, customerName: "Budi", leadStage: "NEW_LEAD" },
+    ]);
+    vi.useFakeTimers();
+    try {
+      const pending = POST(
+        new NextRequest("http://x/api/followup/trigger", {
+          method: "POST",
+          headers: { authorization: "Bearer s" },
+        }),
+      );
+      await vi.runAllTimersAsync();
+      await pending;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(prismaMock.userProfile.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: "u1" } }),
+    );
+    const sent = (gatewaySendText.mock.calls[0] as any)[1] as string;
+    expect(sent).toContain("Toko Maju Jaya");
+    expect(sent).not.toMatch(/Lampung Cerdas|Kak Cerdas/);
   });
 });

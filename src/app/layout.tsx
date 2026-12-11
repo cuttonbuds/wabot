@@ -7,9 +7,8 @@ import {
 } from "@/lib/public-env";
 
 export const metadata: Metadata = {
-  title: "WhatsApp AI Sales & CS Agent - Lampung Cerdas",
-  description:
-    "Platform Otomasi WhatsApp Sales & CS Berbasis AI untuk Program Lampung Cerdas",
+  title: "Wasale - WhatsApp AI Sales & CS Agent",
+  description: "Platform Otomasi WhatsApp Sales & CS Berbasis AI",
   icons: {
     icon: "/logo.png",
     shortcut: "/logo.png",

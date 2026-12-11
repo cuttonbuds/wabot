@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useBusinessName } from "@/components/BusinessNameContext";
 import {
   Smartphone,
   Send,
@@ -27,20 +28,29 @@ interface PipelineStep {
 }
 
 export default function SimulatorPage() {
+  const businessName = useBusinessName();
+  const botLabel = businessName ? `CS ${businessName}` : "CS";
+  const botInitials =
+    businessName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase())
+      .join("") || "CS";
   const [messages, setMessages] = useState<
     { id: number; sender: "customer" | "ai"; text: string; time: string }[]
   >([
     {
       id: 1,
       sender: "ai",
-      text: "Halo Sobat Cerdas! Selamat datang di Konsultan Edukasi Lampung Cerdas. Ada yang bisa Kak Cerdas bantu seputar program Lampung Cerdas? 😊",
+      text: `Halo Kak! Selamat datang${businessName ? ` di ${businessName}` : ""}. Ada yang bisa kami bantu? 😊`,
       time: "Baru saja",
     },
   ]);
 
   const [inputMessage, setInputMessage] = useState("");
   const [simPhoneNumber, setSimPhoneNumber] = useState("1234567890");
-  const [simSenderName, setSimSenderName] = useState("Elsi (Siswa SMAN 1 Lampung Cerdas)");
+  const [simSenderName, setSimSenderName] = useState("Elsi (Siswa SMAN 1)");
   const [simulating, setSimulating] = useState(false);
   const [isTypingState, setIsTypingState] = useState(false);
   const [latestJsonTelemetry, setLatestJsonTelemetry] = useState<any>(null);
@@ -231,7 +241,7 @@ export default function SimulatorPage() {
         {
           id: Date.now() + 1,
           sender: "ai",
-          text: result?.aiReplyMessage || "Halo Sobat Cerdas! Ada yang bisa kami bantu seputar program Lampung Cerdas?",
+          text: result?.aiReplyMessage || "Halo Kak! Ada yang bisa kami bantu?",
           time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         },
       ]);
@@ -246,7 +256,7 @@ export default function SimulatorPage() {
     "Halo Kak, mau tanya bimbel SNBT 2026 biayanya berapa ya dan bisa dicicil?",
     "Apakah ada beasiswa potongan biaya untuk siswa berprestasi ranking 1?",
     "Mau daftar program kedinasan IPDN, transfernya ke rekening mana ya?",
-    "Mau tanya analisis rasionalisasi nilai rapor SNBP Lampung Cerdas.",
+    "Mau tanya analisis rasionalisasi nilai rapor SNBP.",
     "Bisa bicara dengan admin manusia? Saya mau konsultasi langsung.",
   ];
 
@@ -385,11 +395,11 @@ export default function SimulatorPage() {
               <div className="bg-[#008069] text-white p-3 flex items-center justify-between shadow-xs z-10">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center font-bold text-[12px]">
-                    LC
+                    {botInitials}
                   </div>
                   <div>
                     <div className="font-bold text-[13px] leading-tight">
-                      CS Lampung Cerdas
+                      {botLabel}
                     </div>
                     <div className="text-[10px] text-white/80">
                       {isTypingState ? "sedang mengetik..." : "online"}

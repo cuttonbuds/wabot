@@ -463,7 +463,7 @@ export default function ContactsPage() {
     const link = document.createElement("a");
     const today = new Date().toISOString().split("T")[0];
     link.setAttribute("href", url);
-    link.setAttribute("download", `kontak_crm_lampung_cerdas_${today}.csv`);
+    link.setAttribute("download", `kontak_crm_${today}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

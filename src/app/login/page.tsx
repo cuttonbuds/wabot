@@ -85,12 +85,12 @@ export default function LoginPage() {
           <div className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-[18px] bg-white border border-[#e8e8eb] p-1 shadow-md shadow-black/5 mb-1 overflow-hidden">
             <img
               src="/logo.png"
-              alt="Lampung Cerdas Bot Sales WA"
+              alt="Wasale"
               className="w-full h-full object-contain rounded-[14px]"
             />
           </div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-[#1b1b20] tracking-tight">
-            Lampung Cerdas
+            Wasale
           </h1>
           <p className="text-[12.5px] sm:text-[13.5px] text-[#666666] font-medium">
             WhatsApp AI Sales & CS Automation Platform
@@ -175,7 +175,7 @@ export default function LoginPage() {
 
         {/* Footer */}
         <p className="text-center text-[12px] text-[#666666]">
-          Lampung Cerdas &copy; 2026 • Sistem Konsultan Edukasi & Sales AI
+          Wasale &copy; 2026 • Sistem Konsultan Edukasi & Sales AI
         </p>
       </div>
     </div>
