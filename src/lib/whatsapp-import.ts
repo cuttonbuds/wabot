@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getWahaChats, getWahaLidMappings } from "@/lib/waha";
 import { validateAndCleanCustomerName } from "@/lib/ai-agent";
+import { isPlaceholderContactName, placeholderContactName } from "@/lib/contact-placeholder";
 
 const PAGE_SIZE = 100;
 const DEFAULT_MAX_CHATS = 2000;
@@ -57,11 +58,11 @@ function parseChatId(rawId: unknown): { phone: string | null; lid: string | null
 }
 
 function isPlaceholderName(name: string | null | undefined): boolean {
-  return !name || name.startsWith("Siswa (+") || name.startsWith("Siswa (WA LID:");
+  return isPlaceholderContactName(name);
 }
 
 function placeholderName(c: Candidate): string {
-  return c.phone ? `Siswa (+${c.phone})` : `Siswa (WA LID: ${(c.lid || "").slice(-6)})`;
+  return placeholderContactName(c.phone, c.lid);
 }
 
 async function readChats(session: string, maxChats: number) {

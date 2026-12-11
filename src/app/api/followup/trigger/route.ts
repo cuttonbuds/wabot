@@ -6,6 +6,7 @@ import { getAuthenticatedUser, getUserProfile } from "@/lib/auth-server";
 import { checkUserAccess } from "@/lib/roles";
 import { validateAndCleanCustomerName } from "@/lib/ai-agent";
 import { getBlastBlockedContactIds } from "@/lib/blast/followup-guard";
+import { buildFollowUpMessage } from "@/lib/followup-message";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -19,62 +20,6 @@ function safeEqual(provided: string, expected: string): boolean {
   const b = Buffer.from(expected, "utf8");
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
-}
-
-/**
- * Generates personalized follow-up text using rule instruction and student context
- */
-function buildPersonalizedFollowUpMessage(
-  rule: { ruleName: string; aiPromptInstruction?: string | null; targetLeadStatus: string },
-  target: {
-    customerName?: string | null;
-    schoolOrigin?: string | null;
-    targetCampusMajor?: string | null;
-    primaryGoal?: string | null;
-    primaryProblem?: string | null;
-    leadStage?: string | null;
-  }
-): string {
-  const cleanName = validateAndCleanCustomerName(target.customerName);
-  const greetingName = cleanName ? `Kak ${cleanName}` : "Sobat Cerdas";
-  const goalTarget = target.targetCampusMajor || target.primaryGoal || "kampus & jurusan impian";
-  const school = target.schoolOrigin ? ` dari ${target.schoolOrigin}` : "";
-
-  // If custom instruction is provided, weave it naturally
-  const instruction = (rule.aiPromptInstruction || "").trim();
-
-  if (instruction) {
-    return `Halo ${greetingName}! ✨
-
-Semoga kabarnya selalu sehat dan tetap semangat ya${school}!
-
-${instruction}
-
-Kira-kira gimana progres persiapan menuju ${goalTarget}? Jika ada kendala atau butuh informasi lebih lanjut seputar program bimbingan intensif Lampung Cerdas, langsung kabari Kak Cerdas di sini ya 😊`;
-  }
-
-  // Default intelligent templates based on stage / status
-  if (rule.targetLeadStatus === "Hot" || target.leadStage === "HOT_LEAD" || target.leadStage === "OFFER") {
-    return `Halo ${greetingName}! ✨
-
-Gimana persiapannya menuju ${goalTarget}? Kami ingin menginfokan bahwa slot kuota bimbingan prioritas dan promo konsultasi rasionalisasi jurusan 1-on-1 di Lampung Cerdas masih kami keep khusus untuk Kakak.
-
-Kira-kira apakah ada hal yang masih ingin Kakak diskusikan dengan tim kami sebelum kuota gelombang ini ditutup? 😊`;
-  }
-
-  if (rule.targetLeadStatus === "Pending_Payment" || target.leadStage === "PAYMENT_PENDING") {
-    return `Halo ${greetingName}! ✨
-
-Kak Cerdas mau konfirmasi kembali terkait pendaftaran program bimbingan ${goalTarget}. Apakah ada kendala pada rincian rekening pembayaran atau formulirnya?
-
-Boleh kabari Kak Cerdas jika butuh bantuan atau ingin dibuatkan invoice/jadwal baru ya! 😊`;
-  }
-
-  return `Halo ${greetingName}! ✨
-
-Gimana kabarnya hari ini? Kak Cerdas mau tanya, untuk persiapan menuju ${goalTarget} apakah sudah ada rencana belajar yang terstruktur?
-
-Di Lampung Cerdas, kami menyediakan bimbingan komprehensif, latihan soal terupdate, serta pendampingan mentor hingga lolos. Kalau Kakak mau konsultasi jurusan atau tanya seputar paket belajar, boleh banget langsung balas chat ini ya! 😊`;
 }
 
 async function executeFollowUpScanner(req: NextRequest) {
@@ -195,6 +140,13 @@ async function executeFollowUpScanner(req: NextRequest) {
       }
       const activeSession = userSession.id;
 
+      // Follow-ups speak for the rule owner's own business, never another tenant's.
+      const ownerProfile = await prisma.userProfile.findUnique({
+        where: { userId: rule.userId },
+        select: { businessName: true },
+      });
+      const businessName = ownerProfile?.businessName ?? null;
+
       // Find eligible contacts belonging to this rule's user
       // Matches either leadStatus or leadStage, handlingStatus AI_HANDLED, and inactive for >= inactivityHours
       // Skip contacts that are queued in, or were just reached by, a blast campaign.
@@ -225,7 +177,7 @@ async function executeFollowUpScanner(req: NextRequest) {
 
         // Clean customer name for greeting
         const cleanName = validateAndCleanCustomerName(target.customerName);
-        const followUpText = buildPersonalizedFollowUpMessage(rule, target);
+        const followUpText = buildFollowUpMessage(rule, target, businessName);
 
         // Send via active Gateway with this user's dedicated bot session
         let gatewaySuccess = true;
@@ -261,7 +213,7 @@ async function executeFollowUpScanner(req: NextRequest) {
         results.push({
           contactId: target.id,
           phone: recipient,
-          customerName: cleanName || target.customerName || "Siswa",
+          customerName: cleanName || target.customerName || "Pelanggan",
           rule: rule.ruleName,
           status: gatewaySuccess ? "SENT" : "QUEUED_WITH_GATEWAY_NOTICE",
           gatewayNotice: gatewayError,
@@ -274,7 +226,7 @@ async function executeFollowUpScanner(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `Follow-up scanner berhasil dijalankan. Memproses ${results.length} prospek siswa.`,
+      message: `Follow-up scanner berhasil dijalankan. Memproses ${results.length} prospek.`,
       totalRulesChecked: rules.length,
       processedCount: results.length,
       details: results,

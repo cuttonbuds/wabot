@@ -116,7 +116,7 @@ export default function DashboardOverview() {
     tone: string;
   }> = [
     {
-      label: "Total Calon Siswa",
+      label: "Total Calon Pelanggan",
       value: metrics?.totalContacts,
       icon: Users,
       tone: "text-[#0066ff] bg-[#ebf3ff]",
@@ -257,7 +257,7 @@ export default function DashboardOverview() {
                       <span
                         className={m.senderType === "customer" ? "text-[#1b1b20]" : "text-[#0066ff]"}
                       >
-                        {m.senderType === "customer" ? "Siswa" : "AI"}:
+                        {m.senderType === "customer" ? "Pelanggan" : "AI"}:
                       </span>{" "}
                       {m.messageBody}
                     </p>

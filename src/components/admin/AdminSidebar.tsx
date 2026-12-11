@@ -54,14 +54,14 @@ export default function AdminSidebar({ isMobileOpen = false, onClose, adminEmail
           <Link href="/admin/dashboard" onClick={() => onClose?.()} className="flex items-center gap-2.5 min-w-0">
             <Image
               src="/logo.png"
-              alt="Lampung Cerdas"
+              alt="Wasale"
               width={28}
               height={28}
               priority
               className="w-7 h-7 rounded-[8px] object-contain shrink-0"
             />
             <div className="min-w-0 leading-tight">
-              <div className="font-bold text-[13.5px] text-[#1b1b20] truncate">Lampung Cerdas</div>
+              <div className="font-bold text-[13.5px] text-[#1b1b20] truncate">Wasale</div>
               <div className="text-[10.5px] text-[#999999] truncate">Admin Platform</div>
             </div>
           </Link>

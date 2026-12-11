@@ -19,10 +19,10 @@ const INPUT_CLASS =
 const LABEL_CLASS = "text-[12px] font-medium text-[#666666] block mb-1";
 
 const CATEGORY_OPTIONS = [
-  { value: "Paket_Bimbel", label: "Paket Bimbingan" },
+  { value: "Paket_Bimbel", label: "Paket / Produk" },
   { value: "Biaya", label: "Biaya & Nomor Rekening" },
   { value: "FAQ", label: "Tanya Jawab (FAQ)" },
-  { value: "Beasiswa", label: "Info Beasiswa & Diskon" },
+  { value: "Beasiswa", label: "Promo, Diskon & Beasiswa" },
 ];
 
 function Feedback({
@@ -82,7 +82,7 @@ export default function AiSettingsPage() {
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   // Test Playground State
-  const [testQuestion, setTestQuestion] = useState("Berapa biaya paket intensif SNBT dan apakah ada beasiswa?");
+  const [testQuestion, setTestQuestion] = useState("Berapa harga paket yang tersedia dan apakah ada promo?");
   const [testingAiChat, setTestingAiChat] = useState(false);
   const [testResult, setTestResult] = useState<any>(null);
 
@@ -348,7 +348,7 @@ export default function AiSettingsPage() {
           <section className="card-rounded p-4 sm:p-5 space-y-3">
             <div className="pb-3 border-b border-[#f0f0f3]">
               <h2 className="text-[15px] font-semibold text-[#1b1b20]">Uji Respon AI</h2>
-              <p className="text-[12px] text-[#666666]">Simulasikan pertanyaan siswa dengan knowledge base aktif</p>
+              <p className="text-[12px] text-[#666666]">Simulasikan pertanyaan pelanggan dengan knowledge base aktif</p>
             </div>
 
             <form onSubmit={handleTestChat} className="flex flex-col sm:flex-row gap-2">
@@ -356,7 +356,7 @@ export default function AiSettingsPage() {
                 type="text"
                 value={testQuestion}
                 onChange={(e) => setTestQuestion(e.target.value)}
-                placeholder="Contoh: Berapa biaya paket SNBT dan bagaimana cara daftarnya?"
+                placeholder="Contoh: Berapa harga paketnya dan bagaimana cara daftarnya?"
                 className={`${INPUT_CLASS} flex-1`}
               />
               <button
@@ -472,7 +472,7 @@ export default function AiSettingsPage() {
                     <label className={LABEL_CLASS}>Judul dokumen</label>
                     <input
                       type="text"
-                      placeholder="Contoh: Brosur Program SNBT 2026"
+                      placeholder="Contoh: Brosur Produk 2026"
                       value={newTitle}
                       onChange={(e) => setNewTitle(e.target.value)}
                       className={INPUT_CLASS}
@@ -511,7 +511,7 @@ export default function AiSettingsPage() {
                   <label className={LABEL_CLASS}>Judul materi / topik</label>
                   <input
                     type="text"
-                    placeholder="Contoh: Paket Bimbel UTBK SNBT Gelombang 2"
+                    placeholder="Contoh: Paket Premium Gelombang 2"
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
                     className={INPUT_CLASS}
@@ -568,7 +568,9 @@ export default function AiSettingsPage() {
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="badge-pill bg-[#ebf3ff] text-[#0066ff] shrink-0">{doc.category}</span>
+                        <span className="badge-pill bg-[#ebf3ff] text-[#0066ff] shrink-0">
+                          {CATEGORY_OPTIONS.find((o) => o.value === doc.category)?.label ?? doc.category}
+                        </span>
                         <h3 className="text-[13px] font-semibold text-[#1b1b20] truncate">{doc.title}</h3>
                       </div>
                       <p className="text-[12px] text-[#666666] line-clamp-2">{doc.content}</p>

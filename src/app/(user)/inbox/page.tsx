@@ -259,7 +259,7 @@ export default function InboxPage() {
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#666666]" />
             <input
               type="text"
-              placeholder="Cari nama, no. WA, sekolah, target..."
+              placeholder="Cari nama, no. WA, asal, kebutuhan..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-4 py-1.5 text-[12.5px] sm:text-[13px] bg-[#f6f6f7] border border-[#e8e8eb] rounded-[10px] focus:outline-none focus:border-[#0066ff]"
@@ -311,7 +311,7 @@ export default function InboxPage() {
         >
           <div className="p-3.5 border-b border-[#e8e8eb] flex items-center justify-between shrink-0">
             <h2 className="text-[14px] sm:text-[14.5px] font-bold text-[#1b1b20]">
-              Percakapan Calon Siswa ({contacts.length})
+              Percakapan Calon Pelanggan ({contacts.length})
             </h2>
           </div>
 
@@ -460,7 +460,7 @@ export default function InboxPage() {
                         </span>
                       )}
                       <span>•</span>
-                      <span className="truncate">{selectedContact.targetCampusMajor || "Belum ada target kampus"}</span>
+                      <span className="truncate">{selectedContact.targetCampusMajor || "Belum ada kebutuhan"}</span>
                     </div>
                   </div>
                 </div>
@@ -471,7 +471,7 @@ export default function InboxPage() {
                     type="button"
                     onClick={() => setMobileView("profile")}
                     className="md:hidden p-1.5 rounded-[8px] text-[#0066ff] bg-blue-50 hover:bg-blue-100 transition-colors"
-                    title="Buka Profil Siswa"
+                    title="Buka Profil Pelanggan"
                   >
                     <GraduationCap className="w-4 h-4" />
                   </button>
@@ -540,11 +540,11 @@ export default function InboxPage() {
                           <span className="text-[10.5px] font-bold text-[#666666]">
                             {isCustomer ? (
                               <span className="text-[#1b1b20]">
-                                {selectedContact.customerName || "Siswa"}
+                                {selectedContact.customerName || "Pelanggan"}
                               </span>
                             ) : isAi ? (
                               <span className="text-[#0066ff] flex items-center gap-1">
-                                <Bot className="w-3 h-3" /> Kak Cerdas (AI)
+                                <Bot className="w-3 h-3" /> AI
                               </span>
                             ) : (
                               <span className="text-amber-600 flex items-center gap-1">
@@ -684,10 +684,10 @@ export default function InboxPage() {
               <div className="border-b border-[#e8e8eb] pb-3">
                 <h3 className="font-bold text-[14.5px] text-[#1b1b20] flex items-center gap-2">
                   <GraduationCap className="w-4 h-4 text-[#0066ff]" />
-                  <span>Kualifikasi Calon Siswa</span>
+                  <span>Kualifikasi Calon Pelanggan</span>
                 </h3>
                 <p className="text-[11px] text-[#666666]">
-                  Data profil siswa diekstrak otomatis oleh AI
+                  Data profil pelanggan diekstrak otomatis oleh AI
                 </p>
               </div>
 
@@ -733,7 +733,7 @@ export default function InboxPage() {
                 <div>
                   <label className="font-bold text-[#1b1b20] block mb-1 flex items-center gap-1.5">
                     <User className="w-3.5 h-3.5 text-[#0066ff]" />
-                    <span>Nama Siswa</span>
+                    <span>Nama Pelanggan</span>
                   </label>
                   <input
                     type="text"
@@ -748,7 +748,7 @@ export default function InboxPage() {
                   <label className="font-bold text-[#1b1b20] block mb-1 flex items-center gap-1.5 justify-between">
                     <div className="flex items-center gap-1.5">
                       <Phone className="w-3.5 h-3.5 text-[#0066ff]" />
-                      <span>Nomor HP Asli Siswa</span>
+                      <span>Nomor HP Asli Pelanggan</span>
                     </div>
                     {selectedContact.phoneNumber === selectedContact.whatsappLid && (
                       <span className="text-[10px] text-amber-700 font-bold">LID Mode</span>
@@ -767,7 +767,7 @@ export default function InboxPage() {
                     className="w-full px-3 py-1.5 bg-[#f6f6f7] border border-[#e8e8eb] rounded-[8px] focus:outline-none focus:border-[#0066ff] text-[12px] font-mono"
                   />
                   <span className="text-[10px] text-[#888] mt-0.5 block">
-                    Ketik nomor HP jika calon siswa membagikannya di chat.
+                    Ketik nomor HP jika calon pelanggan membagikannya di chat.
                   </span>
                 </div>
 
@@ -819,14 +819,14 @@ export default function InboxPage() {
                 <div>
                   <label className="font-bold text-[#1b1b20] block mb-1 flex items-center gap-1.5">
                     <School className="w-3.5 h-3.5 text-[#0066ff]" />
-                    <span>Asal Sekolah / Jurusan Asal</span>
+                    <span>Asal / Instansi</span>
                   </label>
                   <input
                     type="text"
                     defaultValue={selectedContact.schoolOrigin || ""}
                     key={`school_${selectedContact.id}_${selectedContact.schoolOrigin}`}
                     onBlur={(e) => handleUpdateProfile("schoolOrigin", e.target.value)}
-                    placeholder="Contoh: SMAN 1 Bandar Lampung"
+                    placeholder="Contoh: PT Maju Jaya / Bandar Lampung"
                     className="w-full px-3 py-1.5 bg-[#f6f6f7] border border-[#e8e8eb] rounded-[8px] focus:outline-none focus:border-[#0066ff] text-[12px] font-medium"
                   />
                 </div>
@@ -834,14 +834,14 @@ export default function InboxPage() {
                 <div>
                   <label className="font-bold text-[#1b1b20] block mb-1 flex items-center gap-1.5">
                     <Target className="w-3.5 h-3.5 text-[#0066ff]" />
-                    <span>Target Kampus / Jurusan Impian</span>
+                    <span>Kebutuhan / Minat</span>
                   </label>
                   <input
                     type="text"
                     defaultValue={selectedContact.targetCampusMajor || ""}
                     key={`target_${selectedContact.id}_${selectedContact.targetCampusMajor}`}
                     onBlur={(e) => handleUpdateProfile("targetCampusMajor", e.target.value)}
-                    placeholder="Contoh: Kedokteran UNILA (SNBP)"
+                    placeholder="Contoh: Paket katering 100 porsi"
                     className="w-full px-3 py-1.5 bg-[#f6f6f7] border border-[#e8e8eb] rounded-[8px] focus:outline-none focus:border-[#0066ff] text-[12px] font-medium"
                   />
                 </div>
