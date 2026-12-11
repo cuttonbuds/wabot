@@ -15,7 +15,8 @@
     "db:migrate-admin": "tsx scripts/migrate-admin-split.ts",
     "admin:create": "tsx scripts/create-admin.ts",
     "postinstall": "prisma generate",
-    "db:migrate-blast": "tsx scripts/migrate-blast.ts"
+    "db:migrate-blast": "tsx scripts/migrate-blast.ts",
+    "db:migrate-handoff-notify": "tsx scripts/migrate-handoff-notify.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

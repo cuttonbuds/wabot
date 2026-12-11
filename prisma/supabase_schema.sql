@@ -203,6 +203,7 @@ CREATE TABLE IF NOT EXISTS user_profiles (
     user_id TEXT PRIMARY KEY,
     business_name TEXT NOT NULL,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    handoff_notify_phone TEXT,
     created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

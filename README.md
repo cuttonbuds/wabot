@@ -141,3 +141,14 @@ Kontak yang sudah ada hanya diisi nama asli (bila masih placeholder) dan LID-nya
 
 Auto Follow-Up hanya mengirim ke kontak yang pernah membalas bot minimal sekali, jadi kontak hasil import
 WhatsApp maupun Excel tidak di-follow-up sampai mereka membalas.
+
+## Notifikasi handoff ke manusia
+
+Saat AI menyerahkan chat ke manusia (`human_handoff`), bot mengirim pesan WhatsApp ke nomor notifikasi milik
+user (diatur di AI Settings, kartu **Notifikasi Handoff**; kosong = mati). Pesan dikirim lewat sesi WA user itu
+sendiri, sekali per peralihan ke takeover, dan berisi link `/inbox?contact=<id>`. Link memakai `APP_URL`, lalu
+`NEXT_PUBLIC_APP_URL`, lalu Webhook Base URL; tanpa ketiganya baris link dihilangkan.
+
+**Migrasi wajib sebelum deploy:** jalankan `npm run db:migrate-handoff-notify` dari checkout repo di mesin Anda
+(menambah kolom `user_profiles.handoff_notify_phone`, aman dijalankan ulang). Kode baru membaca kolom ini setiap
+login dan setiap pesan masuk; bila kolom belum ada, login dan bot gagal.

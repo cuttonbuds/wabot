@@ -225,11 +225,13 @@ model PlatformSetting {
 }
 
 model UserProfile {
-  userId       String   @id @map("user_id")
-  businessName String   @map("business_name")
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  userId             String   @id @map("user_id")
+  businessName       String   @map("business_name")
+  isActive           Boolean  @default(true) @map("is_active")
+  // Nomor WA pribadi user yang dikabari saat AI menyerahkan chat ke manusia. null = mati.
+  handoffNotifyPhone String?  @map("handoff_notify_phone")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
 
   @@map("user_profiles")
 }
