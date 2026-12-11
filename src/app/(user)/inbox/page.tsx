@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { usePolling } from "@/hooks/usePolling";
+import { parseContactParam } from "@/lib/inbox-deep-link";
 import {
   Search,
   Bot,
@@ -41,6 +42,10 @@ export default function InboxPage() {
   const [showScrollBottom, setShowScrollBottom] = useState(false);
 
   const chatContainerRef = useRef<HTMLDivElement>(null);
+  // /inbox?contact=<id> (link dari notifikasi handoff): dipakai sekali pada muatan pertama daftar kontak.
+  const deepLinkIdRef = useRef<number | null>(
+    typeof window === "undefined" ? null : parseContactParam(window.location.search)
+  );
 
   // Track scroll position only to show/hide manual "Pesan Terbaru" button
   const handleChatScroll = () => {
@@ -64,13 +69,20 @@ export default function InboxPage() {
         const data = await res.json();
         setContacts(data.contacts || []);
 
-        // Auto select first contact ONLY on initial load when selectedId is null
-        setSelectedId((curr) => {
-          if (curr === null && data.contacts?.length > 0) {
-            return data.contacts[0].id;
-          }
-          return curr;
-        });
+        const deepLinkId = deepLinkIdRef.current;
+        if (deepLinkId !== null) {
+          deepLinkIdRef.current = null;
+          setSelectedId((curr) => curr ?? deepLinkId);
+          setMobileView("chat");
+        } else {
+          // Auto select first contact ONLY on initial load when selectedId is null
+          setSelectedId((curr) => {
+            if (curr === null && data.contacts?.length > 0) {
+              return data.contacts[0].id;
+            }
+            return curr;
+          });
+        }
       }
     } catch (e) {
       console.error(e);
