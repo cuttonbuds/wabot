@@ -23,6 +23,7 @@ import {
   X,
   FileDown,
 } from "lucide-react";
+import { inboxContactPath } from "@/lib/inbox-deep-link";
 
 const INPUT_CLASS =
   "w-full px-3 py-2 text-[13px] bg-[#f6f6f7] border border-[#e8e8eb] rounded-[10px] text-[#1b1b20] focus:outline-none focus:border-[#0066ff]";
@@ -806,7 +807,7 @@ export default function ContactsPage() {
                             </button>
                           )}
                           <Link
-                            href={`/inbox?contactId=${contact.id}`}
+                            href={inboxContactPath(contact.id)}
                             className="btn-outline !py-1 !px-2.5 !text-[12px]"
                           >
                             <MessageSquare className="w-3.5 h-3.5" />

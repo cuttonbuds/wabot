@@ -7,3 +7,8 @@ export function parseContactParam(search: string): number | null {
   const id = Number(raw);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
+
+/** Link ke Live Chat yang langsung membuka percakapan kontak ini. */
+export function inboxContactPath(contactId: number): string {
+  return `/inbox?contact=${contactId}`;
+}
