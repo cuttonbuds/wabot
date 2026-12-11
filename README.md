@@ -149,6 +149,10 @@ user (diatur di AI Settings, kartu **Notifikasi Handoff**; kosong = mati). Pesan
 sendiri, sekali per peralihan ke takeover, dan berisi link `/inbox?contact=<id>`. Link memakai `APP_URL`, lalu
 `NEXT_PUBLIC_APP_URL`, lalu Webhook Base URL; tanpa ketiganya baris link dihilangkan.
 
-**Migrasi wajib sebelum deploy:** jalankan `npm run db:migrate-handoff-notify` dari checkout repo di mesin Anda
-(menambah kolom `user_profiles.handoff_notify_phone`, aman dijalankan ulang). Kode baru membaca kolom ini setiap
-login dan setiap pesan masuk; bila kolom belum ada, login dan bot gagal.
+**Migrasi:** jalankan `npm run db:migrate-handoff-notify` dari checkout repo di mesin Anda (menambah kolom
+`user_profiles.handoff_notify_phone`, aman dijalankan ulang), sebaiknya sebelum deploy. Bila kode naik lebih dulu,
+login dan bot tetap jalan; hanya fitur ini yang mati (kartu pengaturan gagal menyimpan, notifikasi tidak terkirim)
+sampai kolomnya ada.
+
+Pesan dari nomor notifikasi ke nomor bot (mis. owner membalas notifikasi) diabaikan, tidak dijadikan lead. Bila
+user belum login saat membuka link, halaman login membawa `?next=` dan mengarahkan kembali ke percakapan itu.
