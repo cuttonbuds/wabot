@@ -27,3 +27,15 @@ export function getRouteRedirect({
   if (!isAdmin && isAdminRoute) return "/";
   return null;
 }
+
+/** Halaman tujuan yang dibawa ke /login (?next=), agar link dari notifikasi tetap terbuka setelah login. */
+export function buildLoginNext(pathname: string, search: string): string | null {
+  if (pathname === "/" && !search) return null;
+  return `${pathname}${search}`;
+}
+
+/** Hanya path internal; URL eksternal atau protocol-relative jatuh ke beranda (cegah open redirect). */
+export function safeNextPath(next: string | null): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/";
+  return next;
+}

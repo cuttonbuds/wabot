@@ -120,4 +120,12 @@ describe("getUserProfile", () => {
     prismaMock.userProfile.findUnique.mockRejectedValue(new Error("connection refused"));
     await expect(getUserProfile("u1")).rejects.toThrow("connection refused");
   });
+  it("hanya memilih kolom inti, supaya kolom fitur yang belum dimigrasi tidak mematikan login/bot", async () => {
+    prismaMock.userProfile.findUnique.mockResolvedValue(null);
+    await getUserProfile("u1");
+    expect(prismaMock.userProfile.findUnique).toHaveBeenCalledWith({
+      where: { userId: "u1" },
+      select: { userId: true, businessName: true, isActive: true, createdAt: true, updatedAt: true },
+    });
+  });
 });

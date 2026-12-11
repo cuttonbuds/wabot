@@ -131,3 +131,14 @@ describe("executeBotPipeline: notifikasi handoff", () => {
     expect(res.actionTaken).toBe("AI_REPLIED");
   });
 });
+
+describe("executeBotPipeline: balasan dari nomor notifikasi", () => {
+  it("pesan dari nomor notifikasi owner diabaikan, bukan jadi lead", async () => {
+    prismaMock.userProfile.findUnique.mockResolvedValue({ isActive: true, handoffNotifyPhone: "628123" });
+    const res = await executeBotPipeline({ ...payload });
+    expect(res.actionTaken).toBe("IGNORED_NOTIFY_NUMBER");
+    expect(prismaMock.contact.findFirst).not.toHaveBeenCalled();
+    expect(prismaMock.contact.create).not.toHaveBeenCalled();
+    expect(aiAgentMock.processCustomerMessageWithAi).not.toHaveBeenCalled();
+  });
+});

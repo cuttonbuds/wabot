@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getRouteRedirect } from "./route-access";
+import { getRouteRedirect, buildLoginNext, safeNextPath } from "./route-access";
 
 const r = (pathname: string, isAuthenticated: boolean, admin = false) =>
   getRouteRedirect({ pathname, isAuthenticated, isAdmin: admin });
@@ -31,4 +31,23 @@ describe("getRouteRedirect", () => {
     expect(r("/inbox", true)).toBeNull();
   });
   it("/administrator bukan rute admin", () => expect(r("/administrator", true)).toBeNull());
+});
+
+describe("buildLoginNext", () => {
+  it("menyimpan halaman tujuan beserta query", () => {
+    expect(buildLoginNext("/inbox", "?contact=7")).toBe("/inbox?contact=7");
+    expect(buildLoginNext("/contacts", "")).toBe("/contacts");
+  });
+  it("beranda tidak perlu next", () => expect(buildLoginNext("/", "")).toBeNull());
+});
+
+describe("safeNextPath", () => {
+  it("path internal dipakai", () => expect(safeNextPath("/inbox?contact=7")).toBe("/inbox?contact=7"));
+  it("kosong / eksternal / protocol-relative jatuh ke beranda", () => {
+    expect(safeNextPath(null)).toBe("/");
+    expect(safeNextPath("")).toBe("/");
+    expect(safeNextPath("https://evil.com")).toBe("/");
+    expect(safeNextPath("//evil.com")).toBe("/");
+    expect(safeNextPath("/\\evil.com")).toBe("/");
+  });
 });

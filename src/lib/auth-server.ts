@@ -34,9 +34,19 @@ export async function getAuthenticatedUser() {
  * when the user_profiles table does not exist yet (migration not applied), so
  * callers such as the bot pipeline keep working during the deploy window.
  */
+// Kolom inti saja: kolom fitur (mis. handoff_notify_phone) dibaca terpisah, supaya deploy sebelum
+// migrasi kolom itu tidak mematikan login dan bot (Prisma P2022).
+const USER_PROFILE_CORE_SELECT = {
+  userId: true,
+  businessName: true,
+  isActive: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
 export async function getUserProfile(userId: string) {
   try {
-    return await prisma.userProfile.findUnique({ where: { userId } });
+    return await prisma.userProfile.findUnique({ where: { userId }, select: USER_PROFILE_CORE_SELECT });
   } catch (err) {
     if (isMissingTableError(err)) {
       console.warn("[Auth Server] Tabel user_profiles belum ada; profil dianggap tidak ada.");

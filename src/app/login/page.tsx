@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/public-env";
 import { loginErrorMessage } from "@/lib/login-errors";
+import { safeNextPath } from "@/lib/route-access";
 import {
   Bot,
   Mail,
@@ -59,8 +60,8 @@ export default function LoginPage() {
         setErrorMessage(loginErrorMessage(error));
       } else if (data.user) {
         setSuccessMessage("Login berhasil! Mengalihkan ke Dashboard...");
-        // The proxy sends admins on to /admin.
-        router.push("/");
+        // The proxy sends admins on to /admin. ?next= keeps a deep link (e.g. from a handoff alert).
+        router.push(safeNextPath(new URLSearchParams(window.location.search).get("next")));
         router.refresh();
       }
     } catch (err: any) {

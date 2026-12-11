@@ -9,7 +9,7 @@ import {
 import { processCustomerMessageWithAi, validateAndCleanCustomerName } from "./ai-agent";
 import { getPhoneNumberFromLid } from "./waha";
 import { getUserProfile } from "./auth-server";
-import { shouldNotifyHandoff, sendHandoffNotification } from "./handoff-notify";
+import { shouldNotifyHandoff, sendHandoffNotification, getHandoffNotifyPhone } from "./handoff-notify";
 
 
 export interface WebhookMessagePayload {
@@ -34,6 +34,7 @@ export interface PipelineExecutionResult {
     | "IGNORED_GROUP_OR_BROADCAST"
     | "IGNORED_NON_TEXT"
     | "SAVED_MANUAL_TAKEOVER"
+    | "IGNORED_NOTIFY_NUMBER"
     | "AI_REPLIED"
     | "ERROR"
     | "DUPLICATE_IGNORED"
@@ -182,6 +183,13 @@ export async function executeBotPipeline(
       }
     }
 
+
+    // Balasan owner ke pesan notifikasi handoff (dari nomor notifikasinya) bukan chat customer.
+    const notifyPhone = await getHandoffNotifyPhone(resolvedUserId);
+    if (notifyPhone && (extractedPhone === notifyPhone || rawFromDigits === notifyPhone)) {
+      console.log(`[Pipeline] Ignored message from handoff notify number of user '${resolvedUserId}'.`);
+      return { success: true, actionTaken: "IGNORED_NOTIFY_NUMBER" };
+    }
 
     // 4. Cek data di kontak user terkait (mencocokkan via phoneNumber atau whatsappLid)
     const matchConditions: any[] = [];
@@ -389,7 +397,6 @@ export async function executeBotPipeline(
 
     // 12. Kabari user lewat WA saat AI baru saja menyerahkan chat ke manusia.
     // `contact` masih berisi status sebelum update di langkah 10. Tidak pernah melempar.
-    const notifyPhone = ownerProfile?.handoffNotifyPhone;
     if (notifyPhone && shouldNotifyHandoff(contact.handlingStatus, s.human_handoff)) {
       await sendHandoffNotification({
         userId: resolvedUserId,

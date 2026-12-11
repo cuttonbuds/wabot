@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const { gatewaySendText, getPlatformSettings } = vi.hoisted(() => ({
+const { gatewaySendText, getPlatformSettings, prismaMock } = vi.hoisted(() => ({
   gatewaySendText: vi.fn(),
   getPlatformSettings: vi.fn(),
+  prismaMock: { userProfile: { findUnique: vi.fn() } },
 }));
+vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/gateway", () => ({ gatewaySendText }));
 vi.mock("@/lib/platform-settings", () => ({ getPlatformSettings }));
 
@@ -13,6 +15,7 @@ import {
   buildInboxUrl,
   buildHandoffMessage,
   sendHandoffNotification,
+  getHandoffNotifyPhone,
 } from "./handoff-notify";
 
 describe("shouldNotifyHandoff", () => {
@@ -144,5 +147,29 @@ describe("sendHandoffNotification", () => {
   it("gateway mengembalikan success:false -> false", async () => {
     gatewaySendText.mockResolvedValue({ success: false, error: "x" });
     await expect(sendHandoffNotification(args)).resolves.toBe(false);
+  });
+});
+
+describe("getHandoffNotifyPhone", () => {
+  it("mengembalikan nomor tersimpan", async () => {
+    prismaMock.userProfile.findUnique.mockResolvedValue({ handoffNotifyPhone: "6281111" });
+    await expect(getHandoffNotifyPhone("u1")).resolves.toBe("6281111");
+    expect(prismaMock.userProfile.findUnique).toHaveBeenCalledWith({
+      where: { userId: "u1" },
+      select: { handoffNotifyPhone: true },
+    });
+  });
+
+  it("kolom belum dimigrasi (P2022) -> null, tidak melempar", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    prismaMock.userProfile.findUnique.mockRejectedValue(
+      Object.assign(new Error("column does not exist"), { code: "P2022" }),
+    );
+    await expect(getHandoffNotifyPhone("u1")).resolves.toBeNull();
+  });
+
+  it("profil tidak ada -> null", async () => {
+    prismaMock.userProfile.findUnique.mockResolvedValue(null);
+    await expect(getHandoffNotifyPhone("u1")).resolves.toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isAdmin } from "@/lib/roles";
-import { getRouteRedirect } from "@/lib/route-access";
+import { getRouteRedirect, buildLoginNext } from "@/lib/route-access";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -61,6 +61,11 @@ export async function updateSession(request: NextRequest) {
     if (target) {
       const url = request.nextUrl.clone();
       url.pathname = target;
+      if (target === "/login") {
+        const next = buildLoginNext(request.nextUrl.pathname, request.nextUrl.search);
+        url.search = "";
+        if (next) url.searchParams.set("next", next);
+      }
       const redirect = NextResponse.redirect(url);
       supabaseResponse.cookies.getAll().forEach((cookie) => {
         redirect.cookies.set(cookie);

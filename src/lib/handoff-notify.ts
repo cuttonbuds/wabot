@@ -1,5 +1,6 @@
 // Notifikasi WhatsApp ke user saat AI menyerahkan chat ke manusia (human handoff).
 
+import { prisma } from "@/lib/prisma";
 import { normalizePhoneNumber } from "@/lib/phone";
 import { gatewaySendText } from "@/lib/gateway";
 import { getPlatformSettings } from "@/lib/platform-settings";
@@ -105,5 +106,19 @@ export async function sendHandoffNotification(args: {
   } catch (err) {
     console.warn(`[Handoff] Notifikasi ke ${args.notifyPhone} gagal:`, err);
     return false;
+  }
+}
+
+/** Nomor notifikasi user, atau null. Tidak pernah melempar (mis. kolom belum dimigrasi). */
+export async function getHandoffNotifyPhone(userId: string): Promise<string | null> {
+  try {
+    const profile = await prisma.userProfile.findUnique({
+      where: { userId },
+      select: { handoffNotifyPhone: true },
+    });
+    return profile?.handoffNotifyPhone ?? null;
+  } catch (err) {
+    console.warn("[Handoff] Gagal membaca nomor notifikasi:", err);
+    return null;
   }
 }
