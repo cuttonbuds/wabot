@@ -25,11 +25,15 @@ import {
   UserCheck,
   Play,
   XCircle,
+  RotateCcw,
 } from "lucide-react";
 
 const POLL_MS = 10000;
 
-type SessionAction = "start" | "stop" | "restart" | "qr" | "check_me";
+type SessionAction = "start" | "stop" | "restart" | "qr" | "check_me" | "reset";
+
+const RESET_CONFIRM_TEXT =
+  "WhatsApp akan terputus dari bot dan harus di-scan ulang dari HP bot. Lanjutkan?";
 
 /** QR to show for a session response: a fresh one only while WAHA waits for a scan. */
 function qrFromResponse(data: {
@@ -171,7 +175,7 @@ export default function GatewayPage() {
     setActionLoading(true);
     setPendingAction(action);
     setActionMessage(null);
-    if (action === "start" || action === "restart") {
+    if (action === "start" || action === "restart" || action === "reset") {
       // Drop the old QR at once; the new one comes from this action's response.
       setQrCode(null);
       setSession((prev: { status?: string } | null) => (prev ? { ...prev, status: "STARTING" } : prev));
@@ -472,7 +476,7 @@ export default function GatewayPage() {
                 <div className="font-bold text-[13.5px] text-rose-900">Sesi WAHA Gagal</div>
                 <p className="text-[11.5px] text-rose-700">
                   QR kedaluwarsa karena tidak di-scan, atau engine WAHA error. Klik <strong>Restart Sesi</strong> untuk
-                  mendapatkan QR baru.
+                  mendapatkan QR baru. Kalau Restart tidak membantu, pakai <strong>Reset &amp; Scan Ulang</strong>.
                 </p>
               </div>
             ) : session?.status !== "SCAN_QR" ? (
@@ -621,6 +625,25 @@ export default function GatewayPage() {
               </button>
             )}
 
+            {session && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm(RESET_CONFIRM_TEXT)) handleSessionAction("reset");
+                }}
+                disabled={actionLoading}
+                className="btn-outline !text-[12.5px] !py-2 !px-3 !text-rose-700"
+                title="Hapus login WhatsApp sesi ini lalu buat QR baru"
+              >
+                {pendingAction === "reset" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RotateCcw className="w-3.5 h-3.5" />
+                )}
+                <span>Reset &amp; Scan Ulang</span>
+              </button>
+            )}
+
             {session?.status === "CONNECTED" && (
               <button
                 type="button"
@@ -634,6 +657,10 @@ export default function GatewayPage() {
               </button>
             )}
           </div>
+
+          <p className="w-full text-center text-[11.5px] text-[#666]">
+            Bot bisa kirim tapi chat tidak masuk? Pakai <strong>Reset &amp; Scan Ulang</strong>.
+          </p>
 
           {actionMessage && (
             <div

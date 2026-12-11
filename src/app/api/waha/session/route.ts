@@ -8,6 +8,7 @@ import {
   stopWahaSession,
   restartWahaSession,
   createWahaSession,
+  deleteWahaSession,
   ensureWahaSession,
   syncWahaWebhookConfig,
   getWahaConnection,
@@ -252,8 +253,35 @@ export async function POST(req: NextRequest) {
         qrCodeRaw = qrData?.dataUrl || qrData?.raw || null;
         responseMsg = `Sesi Anda '${targetSession}' berhasil dibuat di WAHA. Silakan scan QR code.`;
       }
-    } else if (action === "start" || action === "restart" || action === "stop" || action === "qr") {
-      if (action === "start") {
+    } else if (
+      action === "start" ||
+      action === "restart" ||
+      action === "stop" ||
+      action === "qr" ||
+      action === "reset"
+    ) {
+      if (action === "reset") {
+        // A restart keeps the same (possibly broken) WhatsApp login. Deleting the
+        // session wipes it; recreating it here also puts back the app's webhook URL.
+        const delRes = await deleteWahaSession(targetSession);
+        if (!delRes.success) {
+          return NextResponse.json(
+            { success: false, error: `Gagal mereset sesi di WAHA${delRes.error ? `: ${delRes.error}` : "."}` },
+            { status: 502 }
+          );
+        }
+        const ensured = await ensureWahaSession(targetSession, webhookUrl);
+        if (!ensured.created) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: "Sesi lama sudah dihapus, tapi gagal dibuat ulang di WAHA. Klik Mulai untuk mencoba lagi.",
+            },
+            { status: 502 }
+          );
+        }
+        await waitUntilSettled(targetSession);
+      } else if (action === "start") {
         const ensured = await ensureWahaSession(targetSession, webhookUrl, { syncWebhook: true });
         if (ensured.webhookUpdated) webhookSyncNote = " Webhook & HMAC key diperbarui di WAHA.";
         // A freshly created session was already started by ensureWahaSession.
@@ -291,7 +319,9 @@ export async function POST(req: NextRequest) {
       meInfo = live.me;
       qrCodeRaw = live.status === "SCAN_QR" ? live.qr : null;
       responseMsg =
-        live.status === "CONNECTED"
+        action === "reset" && live.status === "SCAN_QR"
+          ? `Sesi bot Anda (${targetSession}) sudah direset. Scan QR baru dari HP bot.`
+          : live.status === "CONNECTED"
           ? `Sesi bot Anda (${targetSession}) terhubung.`
           : live.status === "SCAN_QR"
           ? `Sesi bot Anda (${targetSession}) menunggu scan QR code.`
