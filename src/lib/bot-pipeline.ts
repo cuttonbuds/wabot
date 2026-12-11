@@ -9,6 +9,7 @@ import {
 import { processCustomerMessageWithAi, validateAndCleanCustomerName } from "./ai-agent";
 import { getPhoneNumberFromLid } from "./waha";
 import { getUserProfile } from "./auth-server";
+import { shouldNotifyHandoff, sendHandoffNotification } from "./handoff-notify";
 
 
 export interface WebhookMessagePayload {
@@ -384,6 +385,23 @@ export async function executeBotPipeline(
       console.log(`[Pipeline] AI Reply sent to ${outgoingRecipient} via session ${activeSessionId}:`, sendResult);
     } catch (gatewayError) {
       console.warn("[Pipeline] Live Gateway delivery notice:", gatewayError);
+    }
+
+    // 12. Kabari user lewat WA saat AI baru saja menyerahkan chat ke manusia.
+    // `contact` masih berisi status sebelum update di langkah 10. Tidak pernah melempar.
+    const notifyPhone = ownerProfile?.handoffNotifyPhone;
+    if (notifyPhone && shouldNotifyHandoff(contact.handlingStatus, s.human_handoff)) {
+      await sendHandoffNotification({
+        userId: resolvedUserId,
+        sessionId: activeSessionId,
+        notifyPhone,
+        contactId: contact.id,
+        customerName: updatedContact.customerName,
+        phoneNumber: updatedContact.phoneNumber,
+        whatsappLid: updatedContact.whatsappLid,
+        reason: updatedContact.handoffReason,
+        lastMessage: messageText,
+      });
     }
 
     return {
