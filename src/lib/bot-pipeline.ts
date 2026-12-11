@@ -10,6 +10,7 @@ import { processCustomerMessageWithAi, validateAndCleanCustomerName } from "./ai
 import { getPhoneNumberFromLid } from "./waha";
 import { getUserProfile } from "./auth-server";
 import { shouldNotifyHandoff, sendHandoffNotification, getHandoffNotifyPhone } from "./handoff-notify";
+import { isPlaceholderContactName, placeholderContactName } from "./contact-placeholder";
 
 
 export interface WebhookMessagePayload {
@@ -214,9 +215,7 @@ export async function executeBotPipeline(
           whatsappLid: extractedLid,
           customerName:
             cleanPushName ||
-            (extractedPhone
-              ? `Siswa (+${extractedPhone})`
-              : `Siswa (WA LID: ${rawFromDigits.slice(-6)})`),
+            placeholderContactName(extractedPhone, rawFromDigits),
           leadStatus: "Cold",
           leadStage: "NEW_LEAD",
           leadTemperature: "COLD",
@@ -232,10 +231,7 @@ export async function executeBotPipeline(
         `[Pipeline] New personal contact created for user ${resolvedUserId}: ${contact.phoneNumber} (LID: ${contact.whatsappLid || "-"}, ID: ${contact.id})`
       );
     } else {
-      const isPlaceholder =
-        !contact.customerName ||
-        contact.customerName.startsWith("Siswa (+") ||
-        contact.customerName.startsWith("Siswa (WA LID:");
+      const isPlaceholder = isPlaceholderContactName(contact.customerName);
 
       const updateData: any = {
         lastCustomerMessageAt: new Date(),
@@ -319,10 +315,7 @@ export async function executeBotPipeline(
     });
 
     const cleanExtractedName = validateAndCleanCustomerName(s.extracted_name);
-    const isContactNamePlaceholder =
-      !contact.customerName ||
-      contact.customerName.startsWith("Siswa (+") ||
-      contact.customerName.startsWith("Siswa (WA LID:");
+    const isContactNamePlaceholder = isPlaceholderContactName(contact.customerName);
 
     let resolvedCustomerName = contact.customerName;
     if (cleanExtractedName) {

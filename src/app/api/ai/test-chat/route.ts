@@ -23,9 +23,9 @@ export async function POST(req: NextRequest) {
     const mockContact = {
       id: 999,
       phoneNumber: "6281299998888",
-      customerName: "Calon Siswa Test",
-      schoolOrigin: "SMAN 1 Bandar Lampung",
-      targetCampusMajor: "Kedokteran UNILA",
+      customerName: "Pelanggan Test",
+      schoolOrigin: null,
+      targetCampusMajor: null,
       leadStatus: "Warm",
       userId: user!.id,
     };

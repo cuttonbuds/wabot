@@ -213,7 +213,7 @@ async function executeFollowUpScanner(req: NextRequest) {
         results.push({
           contactId: target.id,
           phone: recipient,
-          customerName: cleanName || target.customerName || "Siswa",
+          customerName: cleanName || target.customerName || "Pelanggan",
           rule: rule.ruleName,
           status: gatewaySuccess ? "SENT" : "QUEUED_WITH_GATEWAY_NOTICE",
           gatewayNotice: gatewayError,
@@ -226,7 +226,7 @@ async function executeFollowUpScanner(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `Follow-up scanner berhasil dijalankan. Memproses ${results.length} prospek siswa.`,
+      message: `Follow-up scanner berhasil dijalankan. Memproses ${results.length} prospek.`,
       totalRulesChecked: rules.length,
       processedCount: results.length,
       details: results,

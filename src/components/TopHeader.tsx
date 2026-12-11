@@ -12,8 +12,8 @@ interface TopHeaderProps {
 
 export const USER_PAGE_INFO: PageInfoMap = {
   "/": { title: "Overview", desc: "Ringkasan performa penjualan dan otomasi AI" },
-  "/inbox": { title: "Live Chat", desc: "Pantau dan ambil alih percakapan calon siswa" },
-  "/contacts": { title: "Leads CRM", desc: "Direktori calon siswa dan tahapan konversi" },
+  "/inbox": { title: "Live Chat", desc: "Pantau dan ambil alih percakapan calon pelanggan" },
+  "/contacts": { title: "Leads CRM", desc: "Direktori calon pelanggan dan tahapan konversi" },
   "/broadcast": { title: "Broadcast Grup", desc: "Kirim pesan ke beberapa grup WhatsApp" },
   "/blast": { title: "Blast Pesan", desc: "Kirim promo massal ke kontak dengan jeda anti-banned" },
   "/automation": { title: "Auto Follow-Up", desc: "Aturan follow-up otomatis untuk prospek tidak aktif" },

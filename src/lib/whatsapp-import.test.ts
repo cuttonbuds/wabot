@@ -70,7 +70,7 @@ describe("importWhatsAppChats", () => {
     const data = (prismaMock.contact.createMany.mock.calls[0] as any)[0].data;
     expect(data).toEqual([
       expect.objectContaining({ phoneNumber: "62812000222", whatsappLid: "111", customerName: "Ani" }),
-      expect.objectContaining({ phoneNumber: "222", whatsappLid: "222", customerName: "Siswa (WA LID: 222)" }),
+      expect.objectContaining({ phoneNumber: "222", whatsappLid: "222", customerName: "Pelanggan (WA LID: 222)" }),
     ]);
   });
 

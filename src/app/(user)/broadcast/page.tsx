@@ -66,16 +66,16 @@ const LABEL_CLASS = "text-[12px] font-medium text-[#666666] block mb-1";
 
 const TEMPLATES = [
   {
-    title: "Pengumuman Webinar",
-    content: `Halo semuanya! 🌟\n\nKabar gembira! Kami akan mengadakan Webinar Eksklusif: "Bedah Strategi Lolos SNBP & SNBT 2025" bersama Mentor Berpengalaman.\n\n📅 Waktu: Sabtu Ini, Pukul 19.30 WIB\n📍 Live via Zoom Meeting (Gratis!)\n\nSlot terbatas khusus untuk member grup ini. Daftar sekarang dengan balas chat ini atau klik link pendaftaran berikut ya! Semangat meraih kampus impian! 🚀`,
+    title: "Pengumuman Acara",
+    content: `Halo semuanya! 🌟\n\nKabar gembira! Kami akan mengadakan Webinar Eksklusif: "[Judul Acara]" bersama narasumber berpengalaman.\n\n📅 Waktu: Sabtu Ini, Pukul 19.30 WIB\n📍 Live via Zoom Meeting (Gratis!)\n\nSlot terbatas khusus untuk member grup ini. Daftar sekarang dengan balas chat ini atau klik link pendaftaran berikut ya! 🚀`,
   },
   {
-    title: "Info Tryout Akbar",
-    content: `PENGUMUMAN TRYOUT AKBAR NASIONAL 📝✨\n\nUntuk seluruh Sobat yang sedang mempersiapkan diri menuju kampus impian, Tryout Akbar Gelombang ke-2 sudah dibuka!\n\nFitur & Benefit:\n✅ Soal terupdate sesuai kisi-kisi terbaru\n✅ Sistem IRT Nasional & Rasionalisasi Jurusan\n✅ Pembahasan lengkap video & PDF\n\nYuk ikutan dan ukur kesiapanmu sekarang. Hubungi admin atau pantau link pendaftaran di bio ya! 🎓`,
+    title: "Info Promo",
+    content: `PROMO SPESIAL BULAN INI 🎉✨\n\nUntuk seluruh member grup ini, ada promo spesial yang sayang untuk dilewatkan!\n\nBenefit:\n✅ Potongan harga khusus member grup\n✅ Bonus eksklusif untuk pendaftar/pembeli pertama\n✅ Konsultasi gratis dengan tim kami\n\nPromo berlaku terbatas. Hubungi admin atau balas chat ini untuk klaim ya! 😊`,
   },
   {
-    title: "Reminder Kuota Bimbingan",
-    content: `Halo semuanya! ✨\n\nSekadar mengingatkan bahwa kuota pendaftaran Bimbingan Intensif Gelombang Early Bird tersisa beberapa seat lagi untuk bulan ini.\n\nDapatkan pendampingan mentor 1-on-1, bank soal ribuan, dan jaminan evaluasi belajar berkala.\n\nJangan sampai ketinggalan ya Sobat! Silakan chat admin untuk klaim promo khusus grup ini 😊`,
+    title: "Reminder Kuota",
+    content: `Halo semuanya! ✨\n\nSekadar mengingatkan bahwa kuota pendaftaran Gelombang Early Bird tersisa beberapa slot lagi untuk bulan ini.\n\nDapatkan harga terbaik dan layanan prioritas selama kuota masih tersedia.\n\nJangan sampai ketinggalan ya! Silakan chat admin untuk klaim promo khusus grup ini 😊`,
   },
 ];
 
@@ -810,7 +810,7 @@ export default function BroadcastPage() {
             <label className={LABEL_CLASS}>Judul kampanye (internal)</label>
             <input
               type="text"
-              placeholder="Contoh: Promo Flash Sale Bimbingan SNBT Gelombang 2"
+              placeholder="Contoh: Promo Flash Sale Akhir Bulan"
               value={campaignTitle}
               onChange={(e) => setCampaignTitle(e.target.value)}
               className={INPUT_CLASS}
@@ -1004,7 +1004,7 @@ export default function BroadcastPage() {
               <label className={LABEL_CLASS}>Nama label grup (opsional)</label>
               <input
                 type="text"
-                placeholder="Contoh: Komunitas Pejuang PTN 2025"
+                placeholder="Contoh: Komunitas Pelanggan Setia"
                 value={manualName}
                 onChange={(e) => setManualName(e.target.value)}
                 className={INPUT_CLASS}

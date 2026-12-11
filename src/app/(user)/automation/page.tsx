@@ -122,10 +122,10 @@ export default function AutomationPage() {
             <span>Edu-Sales Automation Sequence</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-[#1b1b20]">
-            Automated Follow-Up Prospek Siswa
+            Automated Follow-Up Prospek
           </h1>
           <p className="text-[12.5px] sm:text-[13px] text-[#666666]">
-            Kirimkan follow-up personal secara otomatis saat calon siswa pasif tanpa risiko terkena blokir nomor.
+            Kirimkan follow-up personal secara otomatis saat calon pelanggan pasif tanpa risiko terkena blokir nomor.
           </p>
         </div>
 
@@ -145,7 +145,7 @@ export default function AutomationPage() {
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
             <span>
-              <strong>Scanner Berhasil:</strong> Memproses {triggerResult.processedCount} prospek siswa tidak aktif sesuai aturan.
+              <strong>Scanner Berhasil:</strong> Memproses {triggerResult.processedCount} prospek tidak aktif sesuai aturan.
             </span>
           </div>
           <span className="font-bold text-emerald-800 text-[11px] sm:text-[12px] shrink-0">
@@ -241,7 +241,7 @@ export default function AutomationPage() {
                 </label>
                 <input
                   type="text"
-                  placeholder="Contoh: Follow Up 6 Jam Calon Siswa SNBT"
+                  placeholder="Contoh: Follow Up 6 Jam Prospek Hangat"
                   value={ruleName}
                   onChange={(e) => setRuleName(e.target.value)}
                   className="w-full px-3.5 py-2 bg-[#f6f6f7] border border-[#e8e8eb] rounded-[10px] focus:border-[#0066ff] focus:outline-none"
@@ -317,11 +317,11 @@ export default function AutomationPage() {
               </li>
               <li className="flex items-start gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#0066ff] mt-1.5 shrink-0" />
-                <span><strong>Dynamic AI Copywriting:</strong> Setiap teks pesan follow-up disusun unik berbasis nama dan histori siswa, menghindari template spam berulang.</span>
+                <span><strong>Dynamic AI Copywriting:</strong> Setiap teks pesan follow-up disusun unik berbasis nama dan histori pelanggan, menghindari template spam berulang.</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#0066ff] mt-1.5 shrink-0" />
-                <span><strong>Opt-Out Guardrail:</strong> Otomatis menonaktifkan follow-up jika siswa dialihkan ke Manual Takeover.</span>
+                <span><strong>Opt-Out Guardrail:</strong> Otomatis menonaktifkan follow-up jika pelanggan dialihkan ke Manual Takeover.</span>
               </li>
             </ul>
           </div>

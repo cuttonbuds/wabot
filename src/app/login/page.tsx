@@ -175,7 +175,7 @@ export default function LoginPage() {
 
         {/* Footer */}
         <p className="text-center text-[12px] text-[#666666]">
-          Wasale &copy; 2026 • Sistem Konsultan Edukasi & Sales AI
+          Wasale &copy; 2026 • Sistem Sales & CS AI
         </p>
       </div>
     </div>

@@ -97,6 +97,12 @@ describe("generateHeuristicStructuredFallback", () => {
     expect(r.replyMessage).not.toMatch(/\bdi\s*[.,!?]|\bbersama\s*[.,!?]|Kak undefined|Kak null/);
   });
 
+  it.each(messages)("uses no education wording (%s)", (text) => {
+    const own = resolveProgramInfo(null, [], "Toko Maju Jaya");
+    const r = generateHeuristicStructuredFallback(text, contact, [], [], own);
+    expect(r.replyMessage).not.toMatch(/\b(siswa|kampus|jurusan|bimbingan|PTN|lolos|sekolah|pembinaan|batch)\b/i);
+  });
+
   it("welcomes the customer to the tenant's business", () => {
     const own = resolveProgramInfo(null, [], "Toko Maju Jaya");
     const r = generateHeuristicStructuredFallback("halo kak", contact, [], [], own);

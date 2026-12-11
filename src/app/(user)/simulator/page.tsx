@@ -50,7 +50,7 @@ export default function SimulatorPage() {
 
   const [inputMessage, setInputMessage] = useState("");
   const [simPhoneNumber, setSimPhoneNumber] = useState("1234567890");
-  const [simSenderName, setSimSenderName] = useState("Elsi (Siswa SMAN 1)");
+  const [simSenderName, setSimSenderName] = useState("Elsi");
   const [simulating, setSimulating] = useState(false);
   const [isTypingState, setIsTypingState] = useState(false);
   const [latestJsonTelemetry, setLatestJsonTelemetry] = useState<any>(null);
@@ -102,7 +102,7 @@ export default function SimulatorPage() {
     {
       id: 8,
       title: "8. WAHA sendText API",
-      desc: "Mengirim pesan jawaban ke WhatsApp calon siswa",
+      desc: "Mengirim pesan jawaban ke WhatsApp calon pelanggan",
       status: "idle",
     },
   ];
@@ -182,7 +182,7 @@ export default function SimulatorPage() {
       // --- STEP 4: Send Seen API ---
       updateStep(3, "running", "Memanggil WAHA API: POST /api/sendSeen...");
       await new Promise((r) => setTimeout(r, 300));
-      updateStep(3, "success", "Pesan ditandai Seen (Centang Biru di WA siswa)");
+      updateStep(3, "success", "Pesan ditandai Seen (Centang Biru di WA pelanggan)");
 
       // --- STEP 5: AI Agent & RAG Processing ---
       updateStep(4, "running", "Mencari konteks di Knowledge Base & LLM JSON inference...");
@@ -205,7 +205,7 @@ export default function SimulatorPage() {
         lead_temperature: result?.leadScore > 75 ? "HOT" : "WARM",
         lead_score: result?.leadScore || 65,
         persona: result?.persona || "EKSPLORASI_UMUM",
-        primary_goal: "SNBP",
+        primary_goal: null,
         primary_problem: textToSend,
         primary_objection: null,
         intent: "ASK_INFO",
@@ -253,10 +253,10 @@ export default function SimulatorPage() {
   };
 
   const samplePrompts = [
-    "Halo Kak, mau tanya bimbel SNBT 2026 biayanya berapa ya dan bisa dicicil?",
-    "Apakah ada beasiswa potongan biaya untuk siswa berprestasi ranking 1?",
-    "Mau daftar program kedinasan IPDN, transfernya ke rekening mana ya?",
-    "Mau tanya analisis rasionalisasi nilai rapor SNBP.",
+    "Halo Kak, mau tanya paketnya harganya berapa ya dan bisa dicicil?",
+    "Apakah ada promo atau potongan harga bulan ini?",
+    "Mau daftar, transfernya ke rekening mana ya?",
+    "Nama saya Budi, mau konsultasi dulu soal produknya.",
     "Bisa bicara dengan admin manusia? Saya mau konsultasi langsung.",
   ];
 
@@ -330,14 +330,14 @@ export default function SimulatorPage() {
             <div className="flex items-center justify-between">
               <div className="font-bold text-[#1b1b20] flex items-center gap-1.5">
                 <User className="w-3.5 h-3.5 text-[#0066ff]" />
-                <span>Simulasi Calon Siswa (Sender Profile)</span>
+                <span>Simulasi Calon Pelanggan (Sender Profile)</span>
               </div>
               <div className="flex items-center gap-1 text-[10.5px]">
                 <button
                   type="button"
                   onClick={() => {
                     setSimPhoneNumber("6281278901234@c.us");
-                    setSimSenderName("Elsi (SMAN 1 Bandar Lampung)");
+                    setSimSenderName("Elsi");
                   }}
                   className={`px-2 py-0.5 rounded font-semibold transition-colors ${
                     !simPhoneNumber.includes("@lid")
@@ -351,7 +351,7 @@ export default function SimulatorPage() {
                   type="button"
                   onClick={() => {
                     setSimPhoneNumber("102938475612345@lid");
-                    setSimSenderName("Calon Siswa Baru (WA LID)");
+                    setSimSenderName("Calon Pelanggan Baru (WA LID)");
                   }}
                   className={`px-2 py-0.5 rounded font-semibold transition-colors ${
                     simPhoneNumber.includes("@lid")
@@ -368,7 +368,7 @@ export default function SimulatorPage() {
                 type="text"
                 value={simSenderName}
                 onChange={(e) => setSimSenderName(e.target.value)}
-                placeholder="Nama Siswa"
+                placeholder="Nama Pelanggan"
                 className="px-2.5 py-1.5 bg-[#f6f6f7] border border-[#e8e8eb] rounded-[8px] focus:outline-none focus:border-[#0066ff] text-[11.5px]"
               />
               <input
@@ -454,7 +454,7 @@ export default function SimulatorPage() {
               >
                 <input
                   type="text"
-                  placeholder="Ketik pesan siswa..."
+                  placeholder="Ketik pesan pelanggan..."
                   value={inputMessage}
                   onChange={(e) => setInputMessage(e.target.value)}
                   disabled={simulating}

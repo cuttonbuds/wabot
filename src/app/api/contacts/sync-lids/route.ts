@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuthUser } from "@/lib/auth-server";
 import { getPhoneNumberFromLid, isWhatsAppLid } from "@/lib/waha";
+import { isPlaceholderContactName } from "@/lib/contact-placeholder";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -140,9 +141,7 @@ export async function POST(req: NextRequest) {
             };
             if (
               resolved.name &&
-              (!contact.customerName ||
-                contact.customerName.startsWith("Siswa (WA LID:") ||
-                contact.customerName.startsWith("Siswa (+"))
+              isPlaceholderContactName(contact.customerName)
             ) {
               updatePayload.customerName = resolved.name;
             }

@@ -31,8 +31,9 @@ export function buildFollowUpMessage(
   const business = cleanBusinessName(businessName);
   const cleanName = validateAndCleanCustomerName(target.customerName);
   const greeting = cleanName ? `Halo Kak ${cleanName}! ✨` : "Halo Kak! ✨";
-  const goalTarget = target.targetCampusMajor || target.primaryGoal || "kampus & jurusan impian";
-  const school = target.schoolOrigin ? ` dari ${target.schoolOrigin}` : "";
+  // Free-text need/interest the AI saved for this contact (e.g. "paket katering 100 porsi").
+  const interest = (target.targetCampusMajor || "").trim();
+  const about = interest ? ` soal ${interest}` : "";
   const atBusiness = business ? ` di ${business}` : "";
 
   const instruction = (rule.aiPromptInstruction || "").trim();
@@ -40,17 +41,17 @@ export function buildFollowUpMessage(
   if (instruction) {
     return `${greeting}
 
-Semoga kabarnya selalu sehat dan tetap semangat ya${school}!
+Semoga kabarnya selalu sehat ya!
 
 ${instruction}
 
-Kira-kira gimana progres persiapan menuju ${goalTarget}? Jika ada kendala atau butuh informasi lebih lanjut seputar program kami${atBusiness}, langsung kabari kami di sini ya 😊`;
+Jika ada pertanyaan${about} atau butuh informasi lebih lanjut seputar layanan kami${atBusiness}, langsung kabari kami di sini ya 😊`;
   }
 
   if (rule.targetLeadStatus === "Hot" || target.leadStage === "HOT_LEAD" || target.leadStage === "OFFER") {
     return `${greeting}
 
-Gimana persiapannya menuju ${goalTarget}? Informasi program yang sempat Kakak tanyakan${atBusiness} masih kami simpan untuk Kakak.
+Informasi yang sempat Kakak tanyakan${about}${atBusiness} masih kami simpan untuk Kakak.
 
 Kira-kira apakah ada hal yang masih ingin Kakak diskusikan dengan tim kami? 😊`;
   }
@@ -58,14 +59,14 @@ Kira-kira apakah ada hal yang masih ingin Kakak diskusikan dengan tim kami? 😊
   if (rule.targetLeadStatus === "Pending_Payment" || target.leadStage === "PAYMENT_PENDING") {
     return `${greeting}
 
-Kami mau konfirmasi kembali terkait pendaftaran Kakak${atBusiness} untuk ${goalTarget}. Apakah ada kendala pada rincian pembayaran atau formulirnya?
+Kami mau konfirmasi kembali terkait pendaftaran atau pemesanan Kakak${atBusiness}${about}. Apakah ada kendala pada rincian pembayaran atau formulirnya?
 
 Boleh kabari kami jika butuh bantuan atau ingin dibuatkan invoice/jadwal baru ya! 😊`;
   }
 
   return `${greeting}
 
-Gimana kabarnya hari ini? Kami mau tanya, untuk persiapan menuju ${goalTarget} apakah sudah ada rencana yang terstruktur?
+Gimana kabarnya hari ini? ${interest ? `Kakak sempat tertarik soal ${interest}, apakah` : "Apakah"} masih ada yang bisa kami bantu?
 
-Kalau Kakak mau konsultasi atau tanya seputar program kami${atBusiness}, boleh banget langsung balas chat ini ya! 😊`;
+Kalau Kakak mau konsultasi atau tanya seputar layanan kami${atBusiness}, boleh banget langsung balas chat ini ya! 😊`;
 }

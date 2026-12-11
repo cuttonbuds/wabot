@@ -420,11 +420,11 @@ export default function ContactsPage() {
     }
 
     const headers = [
-      "Nama Calon Siswa",
+      "Nama Calon Pelanggan",
       "Nomor WhatsApp",
       "WhatsApp LID",
-      "Target Kampus / Jurusan",
-      "Asal Sekolah",
+      "Kebutuhan / Minat",
+      "Asal / Instansi",
       "Lead Stage",
       "Lead Status",
       "Temperature",
@@ -632,7 +632,7 @@ export default function ContactsPage() {
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#999999]" />
           <input
             type="text"
-            placeholder="Cari nama siswa, nomor WhatsApp, sekolah…"
+            placeholder="Cari nama, nomor WhatsApp, asal…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className={`${INPUT_CLASS} !pl-9`}
@@ -687,8 +687,8 @@ export default function ContactsPage() {
           <table className="w-full text-left border-collapse min-w-[760px]">
             <thead>
               <tr className="bg-[#f6f6f7] border-b border-[#e8e8eb] text-[12px] font-medium text-[#666666]">
-                <th className="py-2.5 px-4">Calon Siswa</th>
-                <th className="py-2.5 px-4">Target & Sekolah</th>
+                <th className="py-2.5 px-4">Calon Pelanggan</th>
+                <th className="py-2.5 px-4">Kebutuhan & Asal</th>
                 <th className="py-2.5 px-4">Kualifikasi</th>
                 <th className="py-2.5 px-4">Persona & Next Action</th>
                 <th className="py-2.5 px-4">Handler</th>
@@ -701,7 +701,7 @@ export default function ContactsPage() {
               ) : contacts.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-10 text-[13px] text-[#666666]">
-                    Belum ada calon siswa yang cocok dengan filter.
+                    Belum ada calon pelanggan yang cocok dengan filter.
                   </td>
                 </tr>
               ) : (
@@ -713,10 +713,10 @@ export default function ContactsPage() {
 
                   return (
                     <tr key={contact.id} className="hover:bg-[#f6f6f7]/60 transition-colors">
-                      {/* Calon Siswa & WhatsApp / LID */}
+                      {/* Calon Pelanggan & WhatsApp / LID */}
                       <td className="py-3 px-4 align-top">
                         <div className="font-semibold text-[#1b1b20]">
-                          {contact.customerName || "Siswa Tanpa Nama"}
+                          {contact.customerName || "Tanpa Nama"}
                         </div>
                         <div className="space-y-1 mt-1 text-[12px]">
                           {isPhoneReal && (
@@ -741,7 +741,7 @@ export default function ContactsPage() {
                         </div>
                       </td>
 
-                      {/* Target & Sekolah */}
+                      {/* Kebutuhan & Asal */}
                       <td className="py-3 px-4 align-top">
                         <div className="flex items-center gap-1.5 text-[#1b1b20]">
                           <Target className="w-3.5 h-3.5 text-[#999999] shrink-0" />
@@ -826,7 +826,7 @@ export default function ContactsPage() {
 
       {/* Add Lead Modal */}
       {showAddModal && (
-        <Modal title="Tambah Calon Siswa" onClose={() => setShowAddModal(false)}>
+        <Modal title="Tambah Calon Pelanggan" onClose={() => setShowAddModal(false)}>
           <form onSubmit={handleAddLead} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field label="Nomor HP / WhatsApp" hint="Format: 628xxx">
@@ -849,7 +849,7 @@ export default function ContactsPage() {
               </Field>
             </div>
 
-            <Field label="Nama Lengkap Siswa">
+            <Field label="Nama Lengkap">
               <input
                 type="text"
                 placeholder="Contoh: Rizky Pratama"
@@ -859,17 +859,17 @@ export default function ContactsPage() {
               />
             </Field>
 
-            <Field label="Asal Sekolah">
+            <Field label="Asal / Instansi">
               <input
                 type="text"
-                placeholder="Contoh: SMAN 1 Bandar Lampung"
+                placeholder="Contoh: PT Maju Jaya / Bandar Lampung"
                 value={newSchool}
                 onChange={(e) => setNewSchool(e.target.value)}
                 className={INPUT_CLASS}
               />
             </Field>
 
-            <Field label="Target Kampus / Jurusan">
+            <Field label="Kebutuhan / Minat">
               <input
                 type="text"
                 placeholder="Contoh: Kedokteran UNILA / IPDN"

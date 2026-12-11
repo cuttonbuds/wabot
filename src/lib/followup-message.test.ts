@@ -6,6 +6,7 @@ vi.mock("./platform-settings", () => ({ getPlatformSettings: vi.fn() }));
 import { buildFollowUpMessage, cleanBusinessName } from "./followup-message";
 
 const OLD_BRAND = /Lampung Cerdas|Kak Cerdas|Sobat Cerdas/i;
+const EDUCATION = /\b(siswa|kampus|jurusan|bimbingan|bimbel|PTN|lolos|sekolah|persiapan)\b/i;
 
 const rules = [
   { ruleName: "custom", targetLeadStatus: "Cold", aiPromptInstruction: "Ada info jadwal terbaru." },
@@ -14,7 +15,7 @@ const rules = [
   { ruleName: "default", targetLeadStatus: "Cold", aiPromptInstruction: "" },
 ];
 
-const target = { customerName: "Budi", targetCampusMajor: "Kedokteran UNILA" };
+const target = { customerName: "Budi", targetCampusMajor: "paket katering 100 porsi", schoolOrigin: "SMAN 1" };
 
 describe("buildFollowUpMessage", () => {
   it.each(rules)("names the tenant's business ($ruleName)", (rule) => {
@@ -31,6 +32,17 @@ describe("buildFollowUpMessage", () => {
       expect(text).not.toMatch(/ di \s*[.,!?]/);
       expect(text).toContain("kami");
     }
+  });
+
+  it.each(rules)("uses no education wording ($ruleName)", (rule) => {
+    for (const t of [target, { customerName: null }]) {
+      expect(buildFollowUpMessage(rule, t, "Toko Maju Jaya")).not.toMatch(EDUCATION);
+      expect(buildFollowUpMessage(rule, t, null)).not.toMatch(EDUCATION);
+    }
+  });
+
+  it("mentions the contact's saved need", () => {
+    expect(buildFollowUpMessage(rules[3], target, "Toko Maju Jaya")).toContain("paket katering 100 porsi");
   });
 
   it("keeps the custom instruction", () => {
