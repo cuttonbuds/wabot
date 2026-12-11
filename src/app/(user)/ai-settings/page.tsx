@@ -12,6 +12,7 @@ import {
   FileCheck,
   FileUp,
 } from "lucide-react";
+import HandoffNotifyCard from "@/components/HandoffNotifyCard";
 
 const INPUT_CLASS =
   "w-full px-3 py-2 text-[13px] bg-[#f6f6f7] border border-[#e8e8eb] rounded-[10px] text-[#1b1b20] focus:outline-none focus:border-[#0066ff]";
@@ -340,6 +341,8 @@ export default function AiSettingsPage() {
               </>
             )}
           </form>
+
+          <HandoffNotifyCard />
 
           {/* RAG Sandbox */}
           <section className="card-rounded p-4 sm:p-5 space-y-3">
